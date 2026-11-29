@@ -2,7 +2,7 @@ import { usePullToRefresh } from "@/lib/hook/usePullToRefresh";
 import { AppText } from "@/design-system/components/AppText";
 import { ActivitySharePreview } from "@/components/golf/ActivitySharePreview";
 import { mapActivityDays } from "@/components/golf/activity-display-data";
-import ReservationCard from "@/components/golf/ReservationCard";
+import ReservationRow from "@/components/golf/ReservationRow";
 import {
     ActivityHeatmap,
     AnimatedPressable,
@@ -21,14 +21,15 @@ import { useDayClock } from "@/lib/hook/useMinuteClock";
 import { useNavigationLock } from "@/lib/hook/useNavigationLock";
 import { getMemberReservationDetailQueryOptions, useMemberReservationsForDay } from "@/lib/hook/useReservation";
 import { useGetMemberProfile } from "@/lib/hook/useUser";
-import { formatActivityDate, toDateKey } from "@/design-system/components/charts/activity-chart-data";
+import { toDateKey } from "@/design-system/components/charts/activity-chart-data";
 import {
     HEATMAP_CELL_GAP,
     HEATMAP_CELL_RADIUS,
     getActivityHeatmapLayout,
 } from "@/design-system/components/charts/activity-heatmap-layout";
 import type { MemberReservationSummaryResponse } from "@/types/member-reservation";
-import { formatDateForAPI } from "@/utils/time-helper";
+import { formatDateForAPI, formatDateMedium, formatDateShort } from "@/utils/time-helper";
+import { APP_TIME_ZONE } from "@/utils/timezone";
 import { useQueryClient } from "@tanstack/react-query";
 import { useIsFocused, useRouter, useScrollToTop } from "expo-router";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
@@ -187,6 +188,22 @@ export function ActivityOverview() {
     const showTodayShortcut = selectedYear !== currentYear || selectedDateKey !== todayKey;
 
     const selectedDayCount = dayReservationsQuery.data?.length ?? selectedDayHeatmapCount;
+    const selectedDayLabel =
+        selectedDateKey === todayKey
+            ? t("reservations.today")
+            : selectedDateKey === formatDateForAPI(referenceTime + 86_400_000)
+              ? t("reservations.tomorrow")
+              : selectedDateKey
+                ? new Intl.DateTimeFormat(i18n.resolvedLanguage ?? i18n.language, {
+                      weekday: "long",
+                      timeZone: APP_TIME_ZONE,
+                  }).format(new Date(selectedDateKey))
+                : "";
+    const selectedDateLabel = selectedDateKey
+        ? Number(selectedDateKey.slice(0, 4)) === currentYear
+            ? formatDateShort(selectedDateKey)
+            : formatDateMedium(selectedDateKey)
+        : "";
 
     return (
         <>
@@ -330,13 +347,18 @@ export function ActivityOverview() {
                                 onTodayPress={isPlaceholderData ? undefined : handleTodayJump}
                             />
                             {selectedDateKey && !isPlaceholderData ? (
-                                <View className="gap-3 pt-1">
-                                    <View className="flex-row items-center justify-between gap-3">
-                                        <AppText variant="h3" style={{ flex: 1, minWidth: 0 }}>
-                                            {formatActivityDate(selectedDateKey, i18n.language)}
+                                <View className="pt-1">
+                                    <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1 pb-1">
+                                        <AppText
+                                            variant="caption"
+                                            color="mutedForeground"
+                                            className="min-w-0 flex-1"
+                                            textStyle={{ fontWeight: "600" }}
+                                        >
+                                            {`${selectedDayLabel} · ${selectedDateLabel}`}
                                         </AppText>
                                         <AppText
-                                            variant="subtext"
+                                            variant="caption"
                                             color="mutedForeground"
                                             align="right"
                                             wrap={false}
@@ -351,7 +373,6 @@ export function ActivityOverview() {
                                     <ActivityDayReservations
                                         query={dayReservationsQuery}
                                         expectedCount={selectedDayHeatmapCount}
-                                        isFocused={isFocused}
                                     />
                                 </View>
                             ) : null}
@@ -366,11 +387,9 @@ export function ActivityOverview() {
 function ActivityDayReservations({
     query,
     expectedCount,
-    isFocused,
 }: {
     query: ReturnType<typeof useMemberReservationsForDay>;
     expectedCount: number;
-    isFocused: boolean;
 }) {
     const { t } = useTranslation();
     const router = useRouter();
@@ -424,7 +443,7 @@ function ActivityDayReservations({
     }
 
     return (
-        <View className="gap-2.5">
+        <View>
             {isError ? (
                 <AnimatedPressable
                     accessibilityRole="button"
@@ -445,10 +464,11 @@ function ActivityDayReservations({
                 <CompactEmptyState title={t("reservations.noReservationsTitle")} />
             ) : (
                 data.map((reservation) => (
-                    <ReservationCard
+                    <ReservationRow
                         key={`${reservation.reservationType}:${reservation.id}`}
                         reservation={reservation}
-                        animate={isFocused}
+                        showDate={false}
+                        showWeekday={false}
                         disabled={isLocked}
                         onPress={handleReservationPress}
                     />

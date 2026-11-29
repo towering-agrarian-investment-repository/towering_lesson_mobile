@@ -1,4 +1,5 @@
 import { useTheme } from "@/design-system";
+import { fontFamilies } from "@/design-system/utils/typography";
 import { colorWithOpacity } from "@/design-system/utils/color";
 import { useGetUnreadNotificationCount } from "@/lib/hook/shared/useNotification";
 import { useAppUpdateContext } from "@/lib/update/update-context";
@@ -52,11 +53,13 @@ export default function TabLayout() {
             }}
             labelStyle={{
                 default: {
+                    fontFamily: fontFamilies.bold,
                     fontSize: 11,
                     fontWeight: "700",
                     color: colors.mutedForeground,
                 },
                 selected: {
+                    fontFamily: fontFamilies.bold,
                     fontSize: 11,
                     fontWeight: "700",
                     color: colors.primary,

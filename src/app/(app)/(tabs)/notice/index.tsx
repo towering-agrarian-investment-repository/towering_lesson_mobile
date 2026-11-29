@@ -5,6 +5,7 @@ import {
     NoticeListFooter,
     NoticeListHeader,
     NotificationListSkeleton,
+    NotificationPermissionBanner,
     NotificationSectionHeader,
     NotificationSeparator,
 } from "@/components/golf/notice/NotificationRow";
@@ -42,7 +43,7 @@ import * as Notifications from "expo-notifications";
 import { useFocusEffect, useIsFocused, useNavigation, useRouter, useScrollToTop } from "expo-router";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, RefreshControl } from "react-native";
+import { AppState, Linking, RefreshControl } from "react-native";
 import { ScrollView as GestureHandlerScrollView } from "react-native-gesture-handler";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 
@@ -58,20 +59,42 @@ function NoticeScreen() {
     useScrollToTop(listRef);
     const [isNotificationPermissionDenied, setIsNotificationPermissionDenied] = useState(false);
     const [isPermissionBannerDismissed, setIsPermissionBannerDismissed] = useState(false);
+    const showPermissionBanner = isNotificationPermissionDenied && !isPermissionBannerDismissed;
+    const handleOpenNotificationSettings = useCallback(() => {
+        void Linking.openSettings();
+    }, []);
+    const handleDismissPermissionBanner = useCallback(() => {
+        setIsPermissionBannerDismissed(true);
+    }, []);
     useFocusEffect(
         useCallback(() => {
             let isActive = true;
-            void Notifications.getPermissionsAsync()
-                .then((permission) => {
-                    if (isActive) {
-                        setIsNotificationPermissionDenied(permission.status === "denied");
-                    }
-                })
-                .catch(() => {
-                    // Permission checks must never block the screen.
-                });
+            const checkPermission = () => {
+                void Notifications.getPermissionsAsync()
+                    .then((permission) => {
+                        if (!isActive) return;
+                        const denied = permission.status === "denied";
+                        setIsNotificationPermissionDenied(denied);
+                        if (!denied) {
+                            setIsPermissionBannerDismissed(false);
+                        }
+                    })
+                    .catch(() => {
+                        // Permission checks must never block the screen.
+                    });
+            };
+
+            checkPermission();
+
+            const subscription = AppState.addEventListener("change", (nextState) => {
+                if (nextState === "active") {
+                    checkPermission();
+                }
+            });
+
             return () => {
                 isActive = false;
+                subscription.remove();
             };
         }, []),
     );
@@ -309,9 +332,9 @@ function NoticeScreen() {
     }, [handleFetchNextPage, isFetchNextPageError]);
 
     const renderNotificationItem = useCallback(
-        ({ item }: { item: NotificationListEntry }) =>
+        ({ item, index }: { item: NotificationListEntry; index: number }) =>
             item.kind === "header" ? (
-                <NotificationSectionHeader label={item.label} />
+                <NotificationSectionHeader label={item.label} isFirst={index === 0} />
             ) : (
                 <MemoNotificationRow
                     item={item.item}
@@ -375,6 +398,12 @@ function NoticeScreen() {
                             void handlePullRefresh();
                         }}
                     >
+                        {showPermissionBanner ? (
+                            <NotificationPermissionBanner
+                                onOpenSettings={handleOpenNotificationSettings}
+                                onDismiss={handleDismissPermissionBanner}
+                            />
+                        ) : null}
                         <EmptyState
                             title={t("notice.noNotificationsTitle")}
                             message={t("notice.noNotificationsMessage")}
@@ -414,13 +443,10 @@ function NoticeScreen() {
                         onEndReachedThreshold={0.4}
                         ListHeaderComponent={
                             <NoticeListHeader
-                                count={hasNextPage ? `${notifications.length}+` : notifications.length}
                                 isUpdating={isFetching && !isFetchingNextPage}
-                                showPermissionBanner={isNotificationPermissionDenied && !isPermissionBannerDismissed}
-                                onOpenSettings={() => {
-                                    void Linking.openSettings();
-                                }}
-                                onDismissPermissionBanner={() => setIsPermissionBannerDismissed(true)}
+                                showPermissionBanner={showPermissionBanner}
+                                onOpenSettings={handleOpenNotificationSettings}
+                                onDismissPermissionBanner={handleDismissPermissionBanner}
                             />
                         }
                         ListFooterComponent={

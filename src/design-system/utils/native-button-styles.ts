@@ -1,6 +1,7 @@
 import type { ButtonProps, TextProps } from "@expo/ui";
 import type { ThemeColors } from "./theme";
-import { typography } from "./typography";
+import { getFontFamily, typography } from "./typography";
+import { radius } from "./radius";
 
 type ButtonAppearance = "filled" | "outlined" | "text";
 
@@ -13,7 +14,7 @@ export function getNativeButtonStyle(
 ): NonNullable<ButtonProps["style"]> {
     return {
         backgroundColor: appearance === "filled" ? accent : appearance === "outlined" ? colors.surface : "transparent",
-        borderRadius: 12,
+        borderRadius: radius.md,
         ...(appearance === "outlined" ? { borderWidth: 1, borderColor: colors.border } : {}),
         opacity: disabled ? 0.5 : 1,
     };
@@ -27,6 +28,7 @@ export function getNativeButtonTextStyle(
 ): NonNullable<TextProps["textStyle"]> {
     return {
         ...typography.label,
+        fontFamily: getFontFamily("600"),
         lineHeight: typography.label.lineHeight * fontScale,
         fontSize: typography.label.fontSize * fontScale,
         fontWeight: "600",

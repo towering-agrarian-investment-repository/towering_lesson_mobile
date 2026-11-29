@@ -42,7 +42,7 @@ import Animated, { useReducedMotion } from "react-native-reanimated";
 import { TabView, type TabBarProps } from "react-native-tab-view";
 
 const PROGRESS_EASING = motionCssEase;
-const GROUP_DETAIL_LIST_STYLE = { paddingTop: 12, paddingBottom: 24 } as const;
+const GROUP_DETAIL_LIST_STYLE = { paddingTop: 16, paddingBottom: 24 } as const;
 
 function GroupDetailSeparator() {
     return <View className="h-3" />;
@@ -484,13 +484,13 @@ function GroupDetailSkeleton() {
             <View className="gap-3">
                 <View className="gap-2">
                     <Skeleton className="h-6 w-16 rounded-md" />
-                    <Skeleton className="h-7 w-3/4 rounded-lg" />
+                    <Skeleton className="h-7 w-3/4 rounded-md" />
                     <Skeleton className="h-4 w-1/2 rounded-full" />
                 </View>
 
                 <View className="gap-2">
                     <View className="flex-row items-baseline justify-between gap-3">
-                        <Skeleton className="h-6 w-14 rounded-lg" />
+                        <Skeleton className="h-6 w-14 rounded-md" />
                         <Skeleton className="h-4 w-28 rounded-full" />
                     </View>
                     <Skeleton className="h-1.5 w-full rounded-full" />

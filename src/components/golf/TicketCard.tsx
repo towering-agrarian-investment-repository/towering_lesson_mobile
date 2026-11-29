@@ -5,51 +5,27 @@ import { formatTicketTypeLabel, getTicketTypeTone, isBookableTicketType } from "
 import type { MemberTicketSummaryResponse } from "@/types/member-ticket";
 import { getTicketStatusGroup } from "@/utils/status-tone";
 import { formatTicketPausePeriod, getTicketPausePeriods } from "@/utils/ticket-pause";
-import { getAppTimeZoneDateParts } from "@/utils/timezone";
+import { formatDateDotted } from "@/utils/time-helper";
+import { toAppTimeZoneDate } from "@/utils/timezone";
+import { differenceInCalendarDays } from "date-fns/differenceInCalendarDays";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { TicketPausePeriods } from "./TicketPausePeriods";
+import { TicketBookingNotice } from "./TicketBookingNotice";
 
 type Props = {
     item: MemberTicketSummaryResponse;
     todayKey: string;
     disabled?: boolean;
     onPress?: (item: MemberTicketSummaryResponse) => void;
-    fullWidth?: boolean;
 };
 
-function formatTicketDate(date?: string | null) {
-    if (!date) return "-";
-
-    const parts = getAppTimeZoneDateParts(date);
-    if (!parts) return "-";
-
-    return `${parts.year.slice(2)}.${parts.month}.${parts.day}`;
-}
-
-function getUsageNote(
-    item: MemberTicketSummaryResponse,
-    t: (key: string, options?: Record<string, unknown>) => string,
-) {
-    if (item.isUnlimited) {
-        return t("tickets.unlimitedUsage");
-    }
-
-    if (item.totalCount != null) {
-        return t("tickets.usage", {
-            used: item.usedCount ?? 0,
-            total: item.totalCount,
-        });
-    }
-
-    return t("tickets.flexibleUsage");
-}
-
-function TicketCard({ item, todayKey, disabled = false, onPress, fullWidth = false }: Props) {
+function TicketCard({ item, todayKey, disabled = false, onPress }: Props) {
     const { colors } = useTheme();
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
+    const numberFormatter = new Intl.NumberFormat(i18n.resolvedLanguage ?? i18n.language);
     const effectiveStatus = item.effectiveStatus;
     const isRefunded = effectiveStatus === "REFUNDED";
     const isFullyUsed = effectiveStatus === "FULLY_USED";
@@ -58,7 +34,14 @@ function TicketCard({ item, todayKey, disabled = false, onPress, fullWidth = fal
     const isPressDisabled = disabled || isInactive || (isBookableTicketType(item.type) && !item.canStartBooking);
 
     const badgeLabel = formatTicketTypeLabel(item.type, t) || "-";
-    const usageNote = getUsageNote(item, t);
+    const totalCount = item.totalCount ?? 0;
+    const hasCountLimit = !item.isUnlimited && totalCount > 0;
+    const remainingCount = Math.max(0, item.remainingCount ?? 0);
+    const dateRange = `${formatDateDotted(item.startDate)} – ${formatDateDotted(item.endDate)}`;
+    const today = toAppTimeZoneDate(todayKey);
+    const ticketEndDate = item.endDate ? toAppTimeZoneDate(item.endDate) : null;
+    const daysLeft = ticketEndDate && today ? differenceInCalendarDays(ticketEndDate, today) : null;
+    const showExpiry = !isInactive && daysLeft !== null && daysLeft >= 0 && daysLeft <= 7;
     const pausePeriods = getTicketPausePeriods(item.pauses).filter(({ endDate }) => endDate >= todayKey);
     const inactiveBadgeLabel = isRefunded
         ? t("tickets.statuses.refunded")
@@ -88,28 +71,20 @@ function TicketCard({ item, todayKey, disabled = false, onPress, fullWidth = fal
             accessibilityHint={pausePeriods.map((period) => formatTicketPausePeriod(period, t)).join(", ") || undefined}
             accessibilityState={{ disabled: isPressDisabled }}
             className={cn(
-                "min-h-[148px] flex-col gap-3 rounded-xl border p-5",
-                fullWidth ? "w-full" : "w-[220px]",
-                !isInactive && ticketTone.borderClassName,
-                !isInactive && ticketTone.surfaceClassName,
-                isInactive && "border-border bg-muted",
+                "w-full overflow-hidden rounded-2xl border border-border bg-card",
                 isPressDisabled && "opacity-75",
             )}
         >
-            <View className="flex-col gap-3">
+            <View className="gap-2.5 p-4">
                 <View className="flex-row items-center justify-between gap-3">
                     <View
                         className={cn(
-                            "self-start rounded-md px-2 py-1",
+                            "min-w-0 shrink self-start rounded-md px-2 py-1",
                             !isInactive && ticketTone.badgeSolidClassName,
                             isInactive && "bg-border",
                         )}
                     >
-                        <AppText
-                            variant="badge"
-                            wrap={false}
-                            color={isInactive ? "mutedForeground" : "primaryForeground"}
-                        >
+                        <AppText variant="badge" color={isInactive ? "mutedForeground" : "primaryForeground"}>
                             {badgeLabel}
                         </AppText>
                     </View>
@@ -125,52 +100,67 @@ function TicketCard({ item, todayKey, disabled = false, onPress, fullWidth = fal
                                 {inactiveBadgeLabel}
                             </AppText>
                         </View>
-                    ) : item.type !== "LESSON_PROGRAM" ? (
-                        <ChevronRight
-                            size={18}
-                            color={isInactive ? colors.mutedForeground : colors.foreground}
-                            strokeWidth={2.4}
-                        />
-                    ) : (
-                        <AppText variant="badge" color="mutedForeground" align="right" numberOfLines={2}>
-                            {t("tickets.adminEnrollmentLabel")}
-                        </AppText>
-                    )}
+                    ) : null}
                 </View>
 
                 <AppText variant="body" numberOfLines={1}>
                     {item.name}
                 </AppText>
 
-                <AppText variant="subtitle" tabular numberOfLines={1} textStyle={{ fontWeight: "700" }}>
-                    {`${formatTicketDate(item.startDate)} ~ ${formatTicketDate(item.endDate)}`}
-                </AppText>
-            </View>
-
-            <View className="flex-row items-center justify-between gap-2">
-                <AppText
-                    variant="caption"
-                    color="mutedForeground"
-                    tabular
-                    numberOfLines={1}
-                    style={{ flex: 1, minWidth: 0 }}
-                >
-                    {usageNote}
-                </AppText>
-
-                {!item.isUnlimited && item.onlyOnePerDay ? (
+                <View className="gap-1">
                     <AppText
-                        variant="caption"
-                        color="mutedForeground"
-                        wrap={false}
-                        numberOfLines={1}
-                        style={{ flexShrink: 0 }}
+                        variant="subtitle"
+                        color={isInactive ? "mutedForeground" : "foreground"}
+                        tabular
+                        textStyle={{ fontWeight: "700" }}
                     >
-                        {t("tickets.useOncePerDay")}
+                        {dateRange}
                     </AppText>
+                    {showExpiry ? (
+                        <AppText variant="caption" color={daysLeft <= 3 ? "danger" : "warningText"}>
+                            {daysLeft === 0 ? t("tickets.expiresToday") : t("tickets.daysLeft", { count: daysLeft })}
+                        </AppText>
+                    ) : null}
+                </View>
+                {pausePeriods.length > 0 || !item.canStartBooking ? (
+                    <View className="gap-1 rounded-xl bg-warning/5 px-3 py-2">
+                        <TicketPausePeriods periods={pausePeriods} compact />
+                        <TicketBookingNotice ticket={item} compact />
+                    </View>
                 ) : null}
             </View>
-            <TicketPausePeriods periods={pausePeriods} />
+
+            <View className="border-b border-dashed border-border/60" />
+            <View className="flex-row items-center justify-between gap-3 bg-surface px-4 py-2">
+                <View className="min-w-0 flex-1 gap-1">
+                    {hasCountLimit ? (
+                        <View className="flex-row flex-wrap items-baseline gap-x-1">
+                            <AppText variant="subtitle" color={isInactive ? "mutedForeground" : "foreground"} tabular>
+                                {numberFormatter.format(remainingCount)}
+                            </AppText>
+                            <AppText variant="caption" color="mutedForeground">
+                                {t("tickets.ofTotalLeft", { total: numberFormatter.format(totalCount) })}
+                            </AppText>
+                        </View>
+                    ) : (
+                        <AppText variant="label" color={isInactive ? "mutedForeground" : "foreground"}>
+                            {item.isUnlimited ? t("tickets.unlimitedUsage") : t("tickets.flexibleUsage")}
+                        </AppText>
+                    )}
+                    {!item.isUnlimited && item.onlyOnePerDay ? (
+                        <AppText variant="caption" color="mutedForeground">
+                            {t("tickets.useOncePerDay")}
+                        </AppText>
+                    ) : null}
+                </View>
+                {item.type === "LESSON_PROGRAM" ? (
+                    <AppText variant="caption" color="mutedForeground" align="right" className="max-w-[40%]">
+                        {t("tickets.adminEnrollmentLabel")}
+                    </AppText>
+                ) : (
+                    <ChevronRight size={16} color={colors.mutedForeground} />
+                )}
+            </View>
         </AnimatedPressable>
     );
 }
@@ -178,20 +168,18 @@ function TicketCard({ item, todayKey, disabled = false, onPress, fullWidth = fal
 export function TicketCardSkeleton() {
     return (
         <View
-            className="min-h-[148px] w-full flex-col justify-between gap-3 rounded-xl border border-border bg-card p-5"
+            className="w-full overflow-hidden rounded-2xl border border-border bg-card"
             accessibilityRole="progressbar"
         >
-            <View className="flex-col gap-3">
-                <View className="flex-row items-center justify-between">
-                    <Skeleton className="h-6 w-20 rounded-md" />
-                    <Skeleton className="h-5 w-5 rounded-full" />
-                </View>
-                <Skeleton className="h-5 w-40 rounded-md" />
-                <Skeleton className="h-6 w-36 rounded-md" />
+            <View className="gap-2.5 p-4">
+                <Skeleton className="h-6 w-24 rounded-md" />
+                <Skeleton className="h-5 w-3/4 rounded-md" />
+                <Skeleton className="h-5 w-3/4 rounded-md" />
             </View>
-            <View className="flex-row items-center justify-between">
-                <Skeleton className="h-4 w-24 rounded-md" />
-                <Skeleton className="h-4 w-20 rounded-md" />
+            <View className="border-b border-dashed border-border/60" />
+            <View className="flex-row items-center justify-between gap-3 bg-surface px-4 py-2">
+                <Skeleton className="h-5 w-24 rounded-md" />
+                <Skeleton className="h-4 w-4 rounded-md" />
             </View>
         </View>
     );

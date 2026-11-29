@@ -1,167 +1,43 @@
+import { AnimatedPressable } from "@/design-system";
 import { AppText } from "@/design-system/components/AppText";
-import { PendingBottomSheet } from "@/design-system/components/PendingBottomSheet";
-import { ActionButton, ListRow, useTheme } from "@/design-system";
-import { cn } from "@/design-system/utils/cn";
-import { RNHostView } from "@expo/ui";
-import Check from "lucide-react-native/icons/check";
-import { type ReactNode, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
-import { ActivityIndicator, ScrollView, View, useWindowDimensions } from "react-native";
+import { useTheme } from "@/design-system/utils/theme";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
+import type { ReactNode } from "react";
 
-type ProfilePreferenceOption<T extends string> = {
-    value: T;
-    label: string;
-    description: string;
-    icon: ReactNode;
-};
-
-/** Profile settings keep their existing row and choice-card design; Expo owns sheet presentation. */
-export function ProfilePreferenceRow<T extends string>({
+export function ProfilePreferenceRow({
     title,
-    accessibilityLabel,
-    sheetTitle = title,
-    description,
-    leading,
     value,
-    options,
-    disabled,
-    onChange,
+    leading,
+    accessibilityLabel,
+    disabled = false,
+    onPress,
 }: {
     title: string;
+    value: string;
+    leading: ReactNode;
     accessibilityLabel: string;
-    sheetTitle?: string;
-    description: string;
-    leading?: ReactNode;
-    value: T;
-    options: ProfilePreferenceOption<T>[];
-    disabled: boolean;
-    onChange: (value: T) => void | Promise<void>;
+    disabled?: boolean;
+    onPress: () => void;
 }) {
     const { colors } = useTheme();
-    const { t } = useTranslation();
-    const [isPresented, setIsPresented] = useState(false);
-    const [pendingValue, setPendingValue] = useState<T | null>(null);
-    const [saveError, setSaveError] = useState<string | null>(null);
-    const selectionLocked = useRef(false);
-    const pending = pendingValue !== null;
-    const close = () => {
-        if (!selectionLocked.current) setIsPresented(false);
-    };
-
-    const select = async (nextValue: T) => {
-        if (disabled || selectionLocked.current) return;
-        selectionLocked.current = true;
-        setSaveError(null);
-        setPendingValue(nextValue);
-        try {
-            await onChange(nextValue);
-            setIsPresented(false);
-        } catch {
-            setSaveError(t("common.requestError"));
-        } finally {
-            selectionLocked.current = false;
-            setPendingValue(null);
-        }
-    };
 
     return (
-        <>
-            <ListRow
-                title={title}
-                leading={leading}
-                meta={
-                    <AppText variant="subtext" color="foreground" wrap={false} textStyle={{ fontWeight: "600" }}>
-                        {options.find((option) => option.value === value)?.label ?? ""}
-                    </AppText>
-                }
-                accessibilityLabel={accessibilityLabel}
-                disabled={disabled || pending}
-                className="rounded-lg border-0 bg-transparent py-3"
-                onPress={() => {
-                    if (selectionLocked.current) return;
-                    setSaveError(null);
-                    setIsPresented(true);
-                }}
-            />
-            <PendingBottomSheet
-                isPresented={isPresented}
-                onDismiss={close}
-                dismissDisabled={pending}
-
-                containerColor={colors.card}
-                contentColor={colors.foreground}
-                contentPadding={{ top: 20, bottom: 32, left: 24, right: 24 }}
-            >
-                <RNHostView matchContents={{ vertical: true }}>
-                    <View className="gap-4">
-                        <View className="gap-1">
-                            <AppText variant="h3">{sheetTitle}</AppText>
-                            <AppText variant="body" color="mutedForeground">
-                                {description}
-                            </AppText>
-                        </View>
-                        <PreferenceOptionsScrollView>
-                            {options.map((option) => (
-                                <ListRow
-                                    key={option.value}
-                                    title={option.label}
-                                    subtitle={option.description}
-                                    titleStyle={{ fontWeight: "600" }}
-                                    leading={
-                                        <View className="h-11 w-11 items-center justify-center rounded-full bg-muted">
-                                            {option.icon}
-                                        </View>
-                                    }
-                                    trailing={
-                                        option.value === pendingValue ? (
-                                            <ActivityIndicator color={colors.primary} />
-                                        ) : option.value === value ? (
-                                            <Check size={20} color={colors.primary} strokeWidth={2.5} />
-                                        ) : undefined
-                                    }
-                                    showChevron={false}
-                                    className={cn(
-                                        "gap-3",
-                                        option.value === value
-                                            ? "border-primary bg-primary/10"
-                                            : "border-border bg-surface",
-                                    )}
-                                    accessibilityState={{
-                                        selected: option.value === value,
-                                        disabled: disabled || pending,
-                                        busy: option.value === pendingValue,
-                                    }}
-                                    disabled={disabled || pending}
-                                    onPress={() => {
-                                        void select(option.value);
-                                    }}
-                                />
-                            ))}
-                        </PreferenceOptionsScrollView>
-                        {saveError ? (
-                            <AppText variant="subtext" color="danger" align="center">
-                                {saveError}
-                            </AppText>
-                        ) : null}
-                        <ActionButton
-                            label={t("common.cancel")}
-                            appearance="text"
-                            disabled={pending}
-                            haptic="selection"
-                            onPress={close}
-                        />
-                    </View>
-                </RNHostView>
-            </PendingBottomSheet>
-        </>
-    );
-}
-
-function PreferenceOptionsScrollView({ children }: { children: ReactNode }) {
-    const { height } = useWindowDimensions();
-    return (
-        <ScrollView style={{ maxHeight: Math.max(96, height - 240) }} contentContainerStyle={{ gap: 12 }}>
-            {children}
-        </ScrollView>
+        <AnimatedPressable
+            accessibilityRole="button"
+            accessibilityLabel={`${accessibilityLabel}, ${value}`}
+            accessibilityState={{ disabled }}
+            disabled={disabled}
+            onPress={onPress}
+            className="min-h-[48px] flex-row items-center gap-3 rounded-none px-4 py-3 disabled:opacity-60"
+        >
+            {leading}
+            <AppText variant="body" className="min-w-0 flex-1" textStyle={{ fontWeight: "500" }}>
+                {title}
+            </AppText>
+            <AppText variant="subtext" align="right" className="max-w-[45%]" textStyle={{ fontWeight: "600" }}>
+                {value}
+            </AppText>
+            <ChevronRight size={16} color={colors.mutedForeground} />
+        </AnimatedPressable>
     );
 }

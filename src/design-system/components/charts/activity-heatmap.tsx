@@ -19,6 +19,7 @@ import {
     type ViewProps,
 } from "react-native";
 import Svg, { Circle, G, Path, Text as SvgText } from "react-native-svg";
+import { typography } from "../../utils/typography";
 import { AppText } from "../AppText";
 import { SCREEN_HORIZONTAL_PADDING, SCREEN_MAX_WIDTH } from "../Screen";
 import { cn } from "../../utils/cn";
@@ -422,6 +423,7 @@ export function ActivityHeatmap({
                                 y={WEEKDAY_OFFSETS[index] * (cellSize + CELL_GAP) + cellSize / 2}
                                 alignmentBaseline="central"
                                 fontSize={axisFontSize}
+                                fontFamily={typography.subtext.fontFamily}
                                 fill={colors.mutedForeground}
                             >
                                 {label}
@@ -610,11 +612,12 @@ const HeatmapWeekColumn = memo(function HeatmapWeekColumn({
             <View style={{ height: monthLabelHeight, overflow: "visible" }}>
                 {week.monthLabel ? (
                     <AppText
-                        variant="caption"
+                        variant="subtext"
                         color="mutedForeground"
                         allowFontScaling={false}
                         wrap={false}
                         numberOfLines={1}
+                        // Match the measured SVG axis labels without applying system font scaling twice.
                         style={{
                             position: "absolute",
                             left: 0,

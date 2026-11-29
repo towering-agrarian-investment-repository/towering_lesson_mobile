@@ -1,6 +1,5 @@
 import { AppText } from "@/design-system/components/AppText";
 import { cn } from "@/design-system/utils/cn";
-import { typography } from "@/design-system/utils/typography";
 import { View } from "react-native";
 
 type Props = {
@@ -31,15 +30,11 @@ function TitleSectionWithBadge({ label, length, variant = "h3" }: Props) {
                 )}
             >
                 <AppText
-                    variant="subtext"
+                    variant="badge"
                     color={isZero ? "mutedForeground" : "primary"}
                     wrap={false}
                     maxFontSizeMultiplier={1.35}
-                    textStyle={{
-                        lineHeight: typography.caption.lineHeight,
-                        fontSize: typography.caption.fontSize,
-                        fontWeight: "700",
-                    }}
+                    textStyle={{ fontWeight: "700" }}
                 >
                     {String(length ?? "")}
                 </AppText>

@@ -8,7 +8,6 @@ import {
 } from "@/design-system";
 import { showAppToast } from "@/design-system/components/AppToast";
 import { useTheme } from "@/design-system/utils/theme";
-import { typography } from "@/design-system/utils/typography";
 import type { MemberSessionResourceResponse } from "@/types/member-session";
 import {
     getFileExtension,
@@ -93,7 +92,7 @@ function ResourceVideo({
 
             {status === "error" ? (
                 <View className="px-4 py-2">
-                    <AppText variant="caption" color="danger" textStyle={{ lineHeight: typography.subtext.lineHeight }}>
+                    <AppText variant="caption" color="danger">
                         {t("sessionResources.videoFailedToLoad")}
                     </AppText>
                 </View>

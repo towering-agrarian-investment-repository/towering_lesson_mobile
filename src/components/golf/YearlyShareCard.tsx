@@ -1,3 +1,4 @@
+import { getFontFamily } from "@/design-system/utils/typography";
 import { HappyGolfLogo } from "@/components/golf/HappyLogo";
 import {
     getActivityStatusColor,
@@ -128,6 +129,7 @@ export const YearlyShareCard = memo(
             fontSize: size * scale,
             lineHeight: line * scale,
             fontWeight: weight,
+            fontFamily: getFontFamily(weight),
             color,
             includeFontPadding: false,
         });

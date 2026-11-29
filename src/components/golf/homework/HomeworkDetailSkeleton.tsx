@@ -9,8 +9,8 @@ export function HomeworkDetailSkeleton() {
                     <Skeleton className="h-6 w-24 rounded-md" />
                     <Skeleton className="h-4 w-28 rounded-full" />
                 </View>
-                <Skeleton className="h-8 w-4/5 rounded-lg" />
-                <Skeleton className="h-16 w-full rounded-lg" />
+                <Skeleton className="h-8 w-4/5 rounded-md" />
+                <Skeleton className="h-16 w-full rounded-md" />
             </View>
 
             <Skeleton className="h-36 w-full rounded-2xl" />

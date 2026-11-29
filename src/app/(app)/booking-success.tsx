@@ -6,7 +6,6 @@ import {
 } from "@/components/golf/reservation/BayReservationNoteEditor";
 import { AppText } from "@/design-system/components/AppText";
 import { ActionButton, Badge, Divider, Screen } from "@/design-system";
-import { typography } from "@/design-system/utils/typography";
 import { useTheme } from "@/design-system/utils/theme";
 import { useIsOnline } from "@/lib/hook/useIsOnline";
 import { useNavigationLock } from "@/lib/hook/useNavigationLock";
@@ -208,7 +207,7 @@ export default function BookingSuccessScreen() {
         <Screen
             headerShown={false}
             keyboardAware={noteEditor.canEditNote}
-            contentClassName="grow gap-6 py-6"
+            contentClassName="grow gap-6"
             footer={footer}
         >
             <View className="w-full items-center gap-3">
@@ -217,21 +216,11 @@ export default function BookingSuccessScreen() {
                 </View>
 
                 <View className="w-full items-center gap-2">
-                    <AppText
-                        variant="h1"
-                        align="center"
-                        textStyle={{ lineHeight: typography.h2.lineHeight, fontSize: typography.h2.fontSize }}
-                    >
+                    <AppText variant="h2" align="center">
                         {successTitle}
                     </AppText>
 
-                    <AppText
-                        variant="body"
-                        color="mutedForeground"
-                        align="center"
-                        style={{ maxWidth: 384 }}
-                        textStyle={{ lineHeight: typography.body.lineHeight }}
-                    >
+                    <AppText variant="body" color="mutedForeground" align="center" style={{ maxWidth: 384 }}>
                         {successMessage}
                     </AppText>
                 </View>
@@ -307,14 +296,7 @@ export default function BookingSuccessScreen() {
                         <AppText variant="caption" color="mutedForeground" textStyle={{ fontWeight: "600" as const }}>
                             {t("bookingConfirmation.ticketLabel")}
                         </AppText>
-                        <AppText
-                            variant="label"
-                            textStyle={{
-                                lineHeight: typography.body.lineHeight,
-                                fontSize: typography.body.fontSize,
-                                fontWeight: "700" as const,
-                            }}
-                        >
+                        <AppText variant="body" textStyle={{ fontWeight: "700" }}>
                             {ticketName + (usageLabel ? ` (${usageLabel})` : "")}
                         </AppText>
                     </View>

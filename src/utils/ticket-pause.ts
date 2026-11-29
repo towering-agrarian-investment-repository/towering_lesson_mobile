@@ -1,6 +1,6 @@
 import type { MemberTicketPauseResponse } from "@/types/member-ticket";
 import type { TFunction } from "i18next";
-import { formatDateForAPI, formatDateForDisplay } from "./time-helper";
+import { formatDateDotted, formatDateForAPI } from "./time-helper";
 
 export type TicketPausePeriod = {
     id: number;
@@ -28,7 +28,7 @@ export function isTicketDatePaused(periods: readonly TicketPausePeriod[], date: 
 
 export function formatTicketPausePeriod({ startDate, endDate }: TicketPausePeriod, t: TFunction): string {
     return t("tickets.pausePeriod", {
-        startDate: formatDateForDisplay(startDate),
-        endDate: formatDateForDisplay(endDate),
+        startDate: formatDateDotted(startDate),
+        endDate: formatDateDotted(endDate),
     });
 }

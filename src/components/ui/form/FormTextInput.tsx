@@ -88,6 +88,7 @@ export function FormTextInput<TFieldValues extends FieldValues>({
                         paddingVertical: 12,
                         paddingHorizontal: multiline ? 12 : 6,
                         fontSize: typography.body.fontSize,
+                        fontFamily: typography.body.fontFamily,
                         lineHeight: typography.body.lineHeight,
                         color: colors.foreground,
                     }}

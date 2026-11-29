@@ -1,5 +1,5 @@
 import TicketHistoryCard, { TicketHistoryCardSkeleton } from "@/components/golf/TicketHistoryCard";
-import { EmptyState, ErrorState, ListRetryFooter, StateList } from "@/design-system";
+import { EmptyState, ErrorState, ListRetryFooter, StateList, useTheme } from "@/design-system";
 import { prefetchTicketAvailability } from "@/lib/booking/prefetchTicketAvailability";
 import { useDayClock } from "@/lib/hook/useMinuteClock";
 import { useNavigationLock } from "@/lib/hook/useNavigationLock";
@@ -11,9 +11,9 @@ import { formatDateForAPI } from "@/utils/time-helper";
 import { FlashList, type ListRenderItem } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
-import { memo, useCallback, useEffect } from "react";
+import { memo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { RefreshControl, View } from "react-native";
+import { ActivityIndicator, RefreshControl, View } from "react-native";
 
 export const TICKET_TABS = ["all", "bay", "lesson"] as const;
 type TicketTabType = (typeof TICKET_TABS)[number];
@@ -27,7 +27,7 @@ const TICKET_TYPES_BY_TAB: Record<TicketTabType, readonly TicketType[]> = {
 const ticketKeyExtractor = (item: MemberTicketSummaryResponse) => String(item.id);
 const TICKET_LIST_CONTENT_STYLE = {
     paddingTop: 16,
-    paddingBottom: 40,
+    paddingBottom: 24,
 } as const;
 
 function TicketSeparator() {
@@ -41,9 +41,10 @@ type TicketTabSceneProps = {
 
 function TicketTabSceneContent({ type, isActive }: TicketTabSceneProps) {
     const { t } = useTranslation();
+    const { colors } = useTheme();
     const router = useRouter();
     const queryClient = useQueryClient();
-    const { runWithNavigationLock } = useNavigationLock();
+    const { isLocked, runWithNavigationLock } = useNavigationLock();
     const dayClock = useDayClock();
     const todayKey = formatDateForAPI(dayClock);
     const {
@@ -57,6 +58,7 @@ function TicketTabSceneContent({ type, isActive }: TicketTabSceneProps) {
         hasNextPage,
         isFetchingNextPage,
         isFetchNextPageError,
+        fetchStatus,
     } = useMemberTickets({ history: "active", types: TICKET_TYPES_BY_TAB[type] }, isActive);
     const { refreshing: isPullRefreshing, onRefresh: handlePullRefresh } = usePullToRefresh(() =>
         refetch({ cancelRefetch: false }),
@@ -64,24 +66,18 @@ function TicketTabSceneContent({ type, isActive }: TicketTabSceneProps) {
     const tickets = data?.items ?? [];
 
     const handleFetchNextPage = useCallback(() => {
-        if (hasNextPage && !isFetching) {
+        if (hasNextPage && !isFetching && !isPullRefreshing) {
             void fetchNextPage({ cancelRefetch: false });
         }
-    }, [fetchNextPage, hasNextPage, isFetching]);
+    }, [fetchNextPage, hasNextPage, isFetching, isPullRefreshing]);
     const handleEndReached = useCallback(() => {
         if (!isFetchNextPageError && isActive) handleFetchNextPage();
     }, [handleFetchNextPage, isActive, isFetchNextPageError]);
 
-    useEffect(() => {
-        if (isActive && tickets.length === 0 && hasNextPage && !isFetchNextPageError) {
-            handleFetchNextPage();
-        }
-    }, [tickets.length, handleFetchNextPage, hasNextPage, isActive, isFetchNextPageError]);
-
     const handleTicketPress = useCallback(
         (item: MemberTicketSummaryResponse) => {
-            void queryClient.prefetchQuery(getMemberTicketByIdQueryOptions(item.id));
             runWithNavigationLock(() => {
+                void queryClient.prefetchQuery(getMemberTicketByIdQueryOptions(item.id));
                 router.push({
                     pathname: "/tickets/[id]",
                     params: { id: String(item.id) },
@@ -95,8 +91,8 @@ function TicketTabSceneContent({ type, isActive }: TicketTabSceneProps) {
         (item: MemberTicketSummaryResponse) => {
             if (!item.canStartBooking) return;
 
-            prefetchTicketAvailability(queryClient, item);
             runWithNavigationLock(() => {
+                prefetchTicketAvailability(queryClient, item);
                 router.push({
                     pathname: "/select-date",
                     params: {
@@ -115,59 +111,40 @@ function TicketTabSceneContent({ type, isActive }: TicketTabSceneProps) {
             <TicketHistoryCard
                 item={item}
                 todayKey={todayKey}
+                disabled={isLocked}
                 showBookAction
+                hideRoutineStatus
+                solidTypeBadge
                 onPress={handleTicketPress}
                 onBookPress={handleBookPress}
             />
         ),
-        [handleBookPress, handleTicketPress, todayKey],
+        [handleBookPress, handleTicketPress, isLocked, todayKey],
     );
 
-    if (isLoading) {
+    const cannotFinish = fetchStatus === "paused" || isError;
+
+    if (isLoading || (!data && !cannotFinish)) {
         return (
             <View className="flex-1 gap-3 overflow-hidden pt-4">
                 {Array.from({ length: 6 }, (_, index) => (
-                    <TicketHistoryCardSkeleton key={index} />
+                    <TicketHistoryCardSkeleton key={index} showBookAction hideRoutineStatus solidTypeBadge />
                 ))}
             </View>
         );
     }
 
-    if (isError && !data) {
+    if (!data && cannotFinish) {
         return (
             <StateList refreshing={isPullRefreshing} onRefresh={handlePullRefresh}>
                 <ErrorState
                     title={t("tickets.loadError")}
-                    message={t("common.pullToRefreshAndTryAgain")}
+                    message={t(fetchStatus === "paused" ? "common.offlineMessage" : "common.pullToRefreshAndTryAgain")}
                     actionLabel={isRefetching ? t("common.refreshing") : t("common.refreshTryAgain")}
                     actionPending={isRefetching || isPullRefreshing}
                     onAction={handlePullRefresh}
                 />
             </StateList>
-        );
-    }
-
-    if (tickets.length === 0 && isFetchNextPageError) {
-        return (
-            <StateList refreshing={isPullRefreshing} onRefresh={handlePullRefresh}>
-                <ErrorState
-                    title={t("tickets.loadError")}
-                    message={t("common.pullToRefreshAndTryAgain")}
-                    actionLabel={t("common.refreshTryAgain")}
-                    actionPending={isFetchingNextPage}
-                    onAction={handleFetchNextPage}
-                />
-            </StateList>
-        );
-    }
-
-    if (tickets.length === 0 && hasNextPage) {
-        return (
-            <View className="flex-1 gap-3 overflow-hidden pt-4">
-                {Array.from({ length: 6 }, (_, index) => (
-                    <TicketHistoryCardSkeleton key={index} />
-                ))}
-            </View>
         );
     }
 
@@ -187,7 +164,7 @@ function TicketTabSceneContent({ type, isActive }: TicketTabSceneProps) {
     return (
         <FlashList
             data={tickets}
-            extraData={todayKey}
+            extraData={`${todayKey}:${isLocked}`}
             keyExtractor={ticketKeyExtractor}
             renderItem={renderTicket}
             ItemSeparatorComponent={TicketSeparator}
@@ -201,11 +178,11 @@ function TicketTabSceneContent({ type, isActive }: TicketTabSceneProps) {
             ListFooterComponent={
                 isFetchingNextPage ? (
                     <View className="py-3">
-                        <TicketHistoryCardSkeleton />
+                        <ActivityIndicator color={colors.primary} accessibilityLabel={t("common.loading")} />
                     </View>
                 ) : isFetchNextPageError ? (
                     <ListRetryFooter
-                        disabled={isFetching || isFetchingNextPage}
+                        disabled={isFetching || isFetchingNextPage || isPullRefreshing}
                         busy={isFetchingNextPage}
                         onRetry={handleFetchNextPage}
                     />

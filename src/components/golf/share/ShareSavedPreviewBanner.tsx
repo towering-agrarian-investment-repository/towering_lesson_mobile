@@ -1,5 +1,6 @@
 import { AnimatedPressable, AppText } from "@/design-system";
 import { useTheme } from "@/design-system/utils/theme";
+import { radius } from "@/design-system/utils/radius";
 import CheckCircle2 from "lucide-react-native/icons/circle-check";
 import X from "lucide-react-native/icons/x";
 import { Image } from "expo-image";
@@ -45,7 +46,7 @@ export function ShareSavedPreviewBanner({
                     style={{
                         width: 48,
                         height: 60,
-                        borderRadius: 8,
+                        borderRadius: radius.md,
                         backgroundColor: colors.muted,
                     }}
                 />

@@ -30,6 +30,7 @@ import {
 } from "@/lib/hook/useReservation";
 import { useMemberTicketById } from "@/lib/hook/useTicket";
 import { getTicketPausePeriods, isTicketDatePaused } from "@/utils/ticket-pause";
+import { getTicketBookingBlockedMessage } from "@/utils/ticket-booking";
 import { formatDateForAPI, formatDateMedium, formatDateShort, formatTimeRange } from "@/utils/time-helper";
 import { useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
@@ -179,7 +180,7 @@ export default function BayBookingConfirmScreen() {
         : isRescheduleMode && !canReschedule
           ? t(hasReservationId ? "reservations.notAvailableTitle" : "bookingConfirmation.reservationInfoMissing")
           : !isRescheduleMode && ticket && !canUseTicket
-            ? t("tickets.bookingUnavailable")
+            ? getTicketBookingBlockedMessage(ticket, t)
             : null;
     const isRefreshing = isRefetching || isTicketRefetching || (shouldLoadReservation && reservationQuery.isRefetching);
 

@@ -4,6 +4,7 @@ import { contentShape, frame, shapes } from "@expo/ui/swift-ui/modifiers";
 import { ActivityIndicator, View } from "react-native";
 import { triggerImpactHaptic, triggerSelectionHaptic, triggerSuccessHaptic } from "../utils/haptics";
 import { getNativeButtonStyle, getNativeButtonTextStyle } from "../utils/native-button-styles";
+import { radius } from "../utils/radius";
 import { useTheme } from "../utils/theme";
 
 const isIOS = process.env.EXPO_OS === "ios";
@@ -24,6 +25,8 @@ type ActionButtonProps = {
     appearance?: ActionButtonAppearance;
     tone?: ActionButtonTone;
     disabled?: boolean;
+    disabledAppearance?: "dimmed" | "muted";
+    shape?: "rounded" | "pill";
     keepBackgroundWhenDisabled?: boolean;
     loading?: boolean;
     haptic?: "selection" | "impact" | "success" | false;
@@ -37,6 +40,8 @@ export function ActionButton({
     appearance = "filled",
     tone = "primary",
     disabled = false,
+    disabledAppearance = "dimmed",
+    shape = "rounded",
     keepBackgroundWhenDisabled = false,
     loading = false,
     haptic = false,
@@ -46,6 +51,7 @@ export function ActionButton({
     const { colors, resolvedScheme, fontScale } = useTheme();
     const accent = tone === "danger" ? colors.danger : colors.primary;
     const isDisabled = disabled || loading;
+    const isMutedDisabled = isDisabled && disabledAppearance === "muted";
 
     const handlePress = () => {
         if (isDisabled) return;
@@ -59,14 +65,23 @@ export function ActionButton({
         onPress();
     };
 
-    const textStyle = getNativeButtonTextStyle(colors, appearance, fontScale, accent);
+    const textStyle = {
+        ...getNativeButtonTextStyle(colors, appearance, fontScale, accent),
+        ...(isMutedDisabled ? { color: colors.mutedForeground } : {}),
+    };
     const surfaceStyle = {
         width: "100%" as const,
-        backgroundColor: appearance === "filled" ? accent : appearance === "outlined" ? colors.surface : "transparent",
-        borderRadius: 12,
+        backgroundColor: isMutedDisabled
+            ? colors.muted
+            : appearance === "filled"
+              ? accent
+              : appearance === "outlined"
+                ? colors.surface
+                : "transparent",
+        borderRadius: shape === "pill" ? radius.full : radius.md,
         overflow: "hidden" as const,
         ...(appearance === "outlined" ? { borderWidth: 1, borderColor: colors.border } : {}),
-        opacity: isDisabled && !keepBackgroundWhenDisabled ? 0.5 : 1,
+        opacity: isDisabled && !isMutedDisabled && !keepBackgroundWhenDisabled ? 0.5 : 1,
     };
 
     return (

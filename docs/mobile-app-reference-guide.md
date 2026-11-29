@@ -101,7 +101,7 @@ Screen (src/app/)
 ### B. Build These 6 Primitives Before Any Feature Screen
 
 1. **`Screen`** centralizes the 430-point width cap, 16-point padding, safe areas, offline banner, keyboard-aware scrolling, and fixed footers.
-2. **`AppText`** provides the type ramp, semantic text colors, and tabular numerals for React Native surfaces.
+2. **`AppText`** provides the shared Inter type ramp through `variant`, semantic `color`, `align`, flex shrinking through `wrap`, and tabular numerals through `tabular`. Weight overrides use `textStyle`/`style` and resolve to the matching Inter family. React Native system font scaling has no default cap; Expo UI `Text` stays inside existing native hosts. See [Typography](../design-system.md#typography) for defaults, override rules, and examples.
 3. **`ActionButton`** wraps `@expo/ui` with filled, outlined, and text appearances, primary and danger tones, loading/disabled states, haptics, and a full-width iOS hit target.
 4. **`AnimatedPressable`** provides a clipped highlight on Android (plain `Pressable`), timed scale feedback on iOS (`ReanimatedPressable`), and optional selection or impact haptics.
 5. **`PendingBottomSheet`** lazy-mounts the native sheet on first open and lets confirmations block dismissal while pending.
@@ -145,9 +145,14 @@ the backend. Service and response types are the source of truth.
   before writing the saved value into the existing query cache. Profile images accept
   JPEG, PNG, or WebP up to 10 MiB.
 - **Feed ordering:** tickets, notifications, and lesson logs use creation time and ID
-  descending. Reservation history uses start time descending with reservation type
-  and ID tie-breakers; by-date rows are ascending. Mobile owns localized headings
-  and date formatting over flat cursor pages.
+  descending. Reservation lists request `period=all`, `period=upcoming`, or `period=past` and expect
+  server lifecycle filtering, start time ascending for Upcoming, descending for Past,
+  and reservation type and ID tie-breakers. Tab counts use optional server
+  `data.counts.upcoming/past` for the selected category. All combines upcoming and past
+  using the server's ordering; its count uses `data.counts.all` when available, otherwise
+  the sum of the upcoming and past totals. Upcoming remains the default tab.
+  By-date rows are ascending.
+  Mobile owns localized headings and date formatting over flat cursor pages.
 
 [Ticket service](../src/service/ticket-service.ts) ·
 [Booking hooks](../src/lib/hook/useReservation.ts) ·

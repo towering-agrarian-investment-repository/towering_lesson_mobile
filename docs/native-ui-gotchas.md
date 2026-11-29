@@ -5,10 +5,13 @@ Layout and alignment pitfalls found while working with `@expo/ui`. Read before t
 ## Text
 
 - Default to `AppText` (`src/design-system/components/AppText.tsx`) for standalone labels, chrome, tab bars, list rows, badges, and chart labels.
+- Select its shared `variant` and semantic `color`; use `align="center"` to center standalone text. `wrap` controls flex shrinking, not line count; use `numberOfLines` for truncation. See [Typography](../design-system.md#typography) for defaults and examples.
+- Set `AppText` weight overrides through `textStyle` or `style`, not NativeWind font classes. Weight-only overrides resolve to an Inter family; an explicit family is preserved and needs a compatible weight when one is supplied.
+- `AppText` uses React Native system font scaling without a default cap. Do not apply theme `fontScale` to it; that scale is for explicit Expo UI sizes on iOS. Preserve intentional per-element `maxFontSizeMultiplier` overrides.
 - Inside an existing native `@expo/ui` `Host` (`Button`, `Column`, `Row`, `Picker`, `List`, `BottomSheet`), use Expo UI `Text` directly so hosts are not nested.
 - Native text inside a `Host` that should wrap needs a constrained Host width: `matchContents={{ vertical: true }}` plus an explicit width or flex. Do not measure both axes at intrinsic size.
 - Use native frame/fill modifiers for alignment inside the host.
-- Center native text with `textStyle.textAlign` on both platforms, plus the SwiftUI frame alignment where needed.
+- Center Expo UI `Text` with `textStyle.textAlign` on both platforms, plus the SwiftUI frame alignment where needed.
 - In a horizontal row, `items-center` controls vertical alignment only. It does not center text.
 
 ## Widths

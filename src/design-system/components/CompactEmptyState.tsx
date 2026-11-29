@@ -1,8 +1,7 @@
 import { useTheme } from "@/design-system/utils/theme";
-import { typography } from "@/design-system/utils/typography";
 import CircleAlert from "lucide-react-native/icons/circle-alert";
 import Inbox from "lucide-react-native/icons/inbox";
-import { View } from "react-native";
+import { ActivityIndicator, View } from "react-native";
 import { cn } from "../utils/cn";
 import { AnimatedPressable } from "./AnimatedPressable";
 import { AppText } from "./AppText";
@@ -45,7 +44,7 @@ export function CompactEmptyState({
 
             <View className="w-full items-center gap-1">
                 <AppText
-                    variant="subtext"
+                    variant="label"
                     color={isDanger ? "danger" : "mutedForeground"}
                     align="center"
                     textStyle={{ fontWeight: "600" }}
@@ -54,13 +53,7 @@ export function CompactEmptyState({
                 </AppText>
 
                 {message ? (
-                    <AppText
-                        variant="caption"
-                        color="mutedForeground"
-                        align="center"
-                        numberOfLines={2}
-                        textStyle={{ lineHeight: typography.subtext.lineHeight }}
-                    >
+                    <AppText variant="caption" color="mutedForeground" align="center" numberOfLines={2}>
                         {message.trim()}
                     </AppText>
                 ) : null}
@@ -78,18 +71,18 @@ export function CompactEmptyState({
                     haptic="selection"
                     onPress={onAction}
                     style={{ minHeight: 48 }}
-                    className={cn("items-center justify-center rounded-lg px-3", actionPending && "opacity-60")}
+                    className={cn(
+                        "flex-row items-center justify-center gap-2 rounded-xl px-3",
+                        actionPending && "opacity-60",
+                    )}
                 >
+                    {actionPending ? <ActivityIndicator size="small" color={colors.primary} /> : null}
                     <AppText
                         variant="label"
                         color="primary"
                         align="center"
                         wrap={false}
-                        textStyle={{
-                            fontSize: typography.subtext.fontSize,
-                            lineHeight: typography.subtext.lineHeight,
-                            fontWeight: "600",
-                        }}
+                        textStyle={{ fontWeight: "600" }}
                     >
                         {actionLabel}
                     </AppText>

@@ -1,5 +1,5 @@
 import { PendingBottomSheet } from "@/design-system/components/PendingBottomSheet";
-import { getNativeButtonStyle } from "@/design-system/utils/native-button-styles";
+import { getNativeButtonStyle, getNativeButtonTextStyle } from "@/design-system/utils/native-button-styles";
 import { useTheme } from "@/design-system/utils/theme";
 import { typography } from "@/design-system/utils/typography";
 import { Button, Column, RNHostView, Row, Spacer, Text } from "@expo/ui";
@@ -78,19 +78,10 @@ export function ProfileSignOutSheet({
                             <Spacer flexible />
                             {isSigningOut ? (
                                 <RNHostView matchContents>
-                                    <ActivityIndicator color={colors.primaryForeground} />
+                                    <ActivityIndicator color={colors.dangerForeground} />
                                 </RNHostView>
                             ) : null}
-                            <Text
-                                textStyle={{
-                                    textAlign: "center",
-                                    ...typography.label,
-                                    lineHeight: typography.label.lineHeight * uiFontScale,
-                                    fontWeight: "600",
-                                    color: colors.primaryForeground,
-                                    fontSize: typography.label.fontSize * uiFontScale,
-                                }}
-                            >
+                            <Text textStyle={getNativeButtonTextStyle(colors, "filled", uiFontScale, colors.danger)}>
                                 {t("profile.logOutTitle")}
                             </Text>
                             <Spacer flexible />
@@ -106,14 +97,7 @@ export function ProfileSignOutSheet({
                     >
                         <Text
                             modifiers={buttonInnerSize}
-                            textStyle={{
-                                ...typography.label,
-                                lineHeight: typography.label.lineHeight * uiFontScale,
-                                fontWeight: "600",
-                                color: colors.foreground,
-                                fontSize: typography.label.fontSize * uiFontScale,
-                                textAlign: "center",
-                            }}
+                            textStyle={getNativeButtonTextStyle(colors, "text", uiFontScale)}
                         >
                             {t("common.cancel")}
                         </Text>

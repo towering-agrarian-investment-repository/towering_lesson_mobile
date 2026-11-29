@@ -29,6 +29,7 @@ type ScreenProps = {
     /** Adds bottom safe-area inset to content padding when no footer is present. Opt out inside Android native tabs. */
     bottomSafeArea?: boolean;
     bottomPadding?: number;
+    topPadding?: number;
     headerShown?: boolean;
     horizontalPadding?: boolean;
     keyboardAware?: boolean;
@@ -50,6 +51,7 @@ export function Screen({
     footerSafeArea = true,
     bottomSafeArea,
     bottomPadding = 24,
+    topPadding = 16,
     headerShown = true,
     horizontalPadding = true,
     keyboardAware = false,
@@ -69,7 +71,7 @@ export function Screen({
         width: "100%",
         maxWidth: SCREEN_MAX_WIDTH,
         alignSelf: "center",
-        paddingTop: headerShown || automaticTopInset ? 16 : insets.top + 16,
+        paddingTop: headerShown || automaticTopInset ? topPadding : insets.top + topPadding,
         paddingBottom: bottomPadding + (resolvedBottomSafeArea ? insets.bottom : 0),
         paddingLeft: Math.max(edgePadding, insets.left),
         paddingRight: Math.max(edgePadding, insets.right),

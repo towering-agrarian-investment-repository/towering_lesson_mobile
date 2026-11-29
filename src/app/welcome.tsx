@@ -3,6 +3,7 @@ import { AnimatedPressable } from "@/design-system/components/AnimatedPressable"
 import { AppText } from "@/design-system/components/AppText";
 import { Screen } from "@/design-system/components/Screen";
 import { useTheme } from "@/design-system/utils/theme";
+import { radius } from "@/design-system/utils/radius";
 import { typography } from "@/design-system/utils/typography";
 import { useWelcome } from "@/lib/welcome/welcome-context";
 import { LinearGradient } from "expo-linear-gradient";
@@ -57,9 +58,8 @@ export default function WelcomeScreen() {
     return (
         <Screen
             headerShown={false}
-            horizontalPadding={false}
             footer={
-                <View className="gap-3 px-2">
+                <View className="gap-3">
                     {startFailed ? (
                         <AppText
                             variant="subtext"
@@ -95,7 +95,7 @@ export default function WelcomeScreen() {
                                 justifyContent: "center",
                                 paddingHorizontal: 24,
                                 paddingVertical: 16,
-                                borderRadius: 12,
+                                borderRadius: radius.md,
                                 opacity: isStarting ? 0.5 : 1,
                             }}
                         >
@@ -118,7 +118,7 @@ export default function WelcomeScreen() {
                 </View>
             }
         >
-            <View className="grow justify-center gap-8 px-4 py-6">
+            <View className="grow justify-center gap-8">
                 <HappyGolfLogo width={148} height={35} primaryColor={colors.primary} accentColor={colors.warning} />
 
                 <View className="w-full gap-8">

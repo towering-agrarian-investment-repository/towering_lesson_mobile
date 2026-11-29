@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { ReservationDetailHeader } from "./ReservationDetailHeader";
 import { ReservationDetailRow } from "./ReservationDetailRow";
-import { getReservationPolicies } from "./reservation-detail-utils";
+import { formatReservationDuration, getReservationPolicies } from "./reservation-detail-utils";
 
 export function ReservationPreviewView({ preview }: { preview: MemberReservationDetailPreview }) {
     const { t } = useTranslation();
@@ -24,6 +24,9 @@ export function ReservationPreviewView({ preview }: { preview: MemberReservation
         : [reservation.lessonProgramName, reservation.lessonProgramGroupName].filter(Boolean).join(" / ");
     const policies = getReservationPolicies(t);
     const noteValue = reservation.memberNotes?.trim();
+    const timeValue = formatTimeRange(reservation.startTime, reservation.endTime);
+    const durationValue = formatReservationDuration(reservation.durationMinutes, t);
+    const timeValueWithDuration = durationValue ? `${timeValue} (${durationValue})` : timeValue;
 
     return (
         <Screen contentClassName="grow">
@@ -39,23 +42,11 @@ export function ReservationPreviewView({ preview }: { preview: MemberReservation
                         value={formatDateForDisplay(reservation.startTime) || "-"}
                     />
                     <Divider className="bg-border" />
-                    <ReservationDetailRow
-                        label={t("bookingConfirmation.timeLabel")}
-                        value={formatTimeRange(reservation.startTime, reservation.endTime)}
-                    />
+                    <ReservationDetailRow label={t("bookingConfirmation.timeLabel")} value={timeValueWithDuration} />
                     {isBayReservation ? (
                         <>
                             <Divider className="bg-border" />
                             <ReservationDetailRow label={t("reservations.bayLabel")} value={title} />
-                            {noteValue ? (
-                                <>
-                                    <Divider className="bg-border" />
-                                    <ReservationDetailRow
-                                        label={t("bookingConfirmation.noteLabel")}
-                                        value={noteValue}
-                                    />
-                                </>
-                            ) : null}
                         </>
                     ) : null}
                     {programValue ? (
@@ -84,6 +75,12 @@ export function ReservationPreviewView({ preview }: { preview: MemberReservation
                             <Skeleton className="h-4 w-28 rounded-md" />
                         </View>
                     </View>
+                    {isBayReservation && noteValue ? (
+                        <>
+                            <Divider className="bg-border" />
+                            <ReservationDetailRow label={t("bookingConfirmation.noteLabel")} value={noteValue} />
+                        </>
+                    ) : null}
                 </ReservationContent>
             </View>
         </Screen>

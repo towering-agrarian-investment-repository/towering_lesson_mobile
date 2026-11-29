@@ -145,7 +145,7 @@ export default function SelectLessonSlotScreen() {
         <>
             <Stack.Screen options={screenOptions} />
 
-            <Screen scroll={false} contentClassName="min-h-0 gap-6">
+            <Screen scroll={false} bottomPadding={0} contentClassName="min-h-0 gap-6">
                 <BookingStepHeader
                     step={2}
                     totalSteps={3}
@@ -160,7 +160,7 @@ export default function SelectLessonSlotScreen() {
                 {isLoading ? (
                     <View className="items-center justify-center gap-3 py-2">
                         {Array.from({ length: 4 }, (_, index) => (
-                            <Skeleton key={index} className="h-24 w-full rounded-xl" />
+                            <Skeleton key={index} className="h-24 w-full rounded-2xl" />
                         ))}
                     </View>
                 ) : null}
@@ -297,8 +297,8 @@ const LessonSlotCard = memo(function LessonSlotCard({
             disabled={disabled}
             haptic="selection"
             className={cn(
-                "gap-2.5 border",
-                isGroupSlot ? "rounded-2xl p-3.5" : "rounded-xl px-4 py-4",
+                "gap-2.5 rounded-2xl border",
+                isGroupSlot ? "p-3.5" : "px-4 py-4",
                 wasJustBooked
                     ? "border-warning/40 bg-warning/10 opacity-80"
                     : disabled

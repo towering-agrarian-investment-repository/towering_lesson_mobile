@@ -72,6 +72,11 @@ export const formatDateMedium = (value?: string | number | Date | null) => forma
 
 export const formatDateShort = (value?: string | number | Date | null) => formatPreset(value, "short") ?? NO_VALUE;
 
+export function formatDateDotted(value?: string | number | Date | null): string {
+    const parts = value == null || value === "" ? null : getAppTimeZoneDateParts(value);
+    return parts ? `${parts.year.slice(-2)}.${parts.month}.${parts.day}` : NO_VALUE;
+}
+
 export const formatDateWeekday = (value?: string | number | Date | null) => formatPreset(value, "weekday") ?? NO_VALUE;
 
 export const formatDateWeekdayYear = (value?: string | number | Date | null) =>

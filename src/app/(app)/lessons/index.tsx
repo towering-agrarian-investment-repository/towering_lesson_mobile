@@ -16,7 +16,7 @@ export default function LessonsScreen() {
     );
 
     return (
-        <Screen scroll={false} bottomPadding={16} contentClassName="flex-1">
+        <Screen scroll={false} bottomPadding={0} contentClassName="flex-1">
             <MemberGroups
                 refreshing={refreshing}
                 onRefresh={() => {

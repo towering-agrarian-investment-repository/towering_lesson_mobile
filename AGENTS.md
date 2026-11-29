@@ -52,6 +52,7 @@ Native dependency/config changes may need a fresh dev build (profiles in `eas.js
 - Generic UI lives in `src/design-system/` (see its `index.ts`). Feature components live under `src/components/`.
 - Layout/alignment/sizing pitfalls for native hosts: `docs/native-ui-gotchas.md`. Read it before touching native text, buttons, or empty states.
 - Text default: use `AppText` (`src/design-system/components/AppText.tsx`) for chrome, standalone labels, tab bars, list rows, badges, and chart labels. Reserve `@expo/ui` `Text` strictly for children inside an existing `@expo/ui` `Host`.
+- `AppText` defaults to `variant="body"`, `color="foreground"`, `align="left"`, and `wrap={true}`. Use its semantic `color`, `align`, and `tabular` props; `wrap` controls flex shrinking, while `numberOfLines` controls truncation. Use `textStyle`/`style` for weight overrides (for example, `textStyle={{ fontWeight: "700" }}`), not NativeWind font classes. See `design-system.md` for the type ramp and override rules.
 
 ## Theme and styling
 
@@ -60,8 +61,9 @@ Native dependency/config changes may need a fresh dev build (profiles in `eas.js
 - Use semantic classes on RN views (`bg-background`, `bg-surface`, `bg-card`, `border-border`, `bg-muted`, `text-muted-foreground`, `bg-primary`, danger/success/warning/ticket tokens).
 - Native control colors: `useTheme()` or `useThemeColors()`. Preserve system/light/dark and primary-color preferences.
 - Merge class names with `cn` from `src/design-system/utils/cn.ts`.
-- NativeWind for RN layout. Inline styles/native modifiers only for measured widths, native styling, safe-area values, runtime behavior.
-- Preserve text scaling: theme `fontScale` handles explicit native font sizes on iOS; Android Compose scales itself.
+- NativeWind for RN layout. Inline styles/native modifiers only for measured widths, native styling, safe-area values, runtime behavior, and `AppText` typography overrides using shared tokens.
+- Typography uses Inter Regular/Medium/SemiBold/Bold for Latin, with platform fallback for Khmer, Hangul, Han, and Kana. `AppText` resolves weight-only overrides to the matching Inter family; an explicit `fontFamily` is preserved. Do not manually pair an Inter family with a conflicting weight.
+- Preserve text scaling: `AppText` uses React Native system font scaling without a default cap; do not multiply its sizes by theme `fontScale`. Theme `fontScale` handles explicit Expo UI font sizes on iOS (up to 1.5x); Android Compose scales itself. Keep intentional per-element `maxFontSizeMultiplier` overrides.
 
 ## Layout and navigation
 

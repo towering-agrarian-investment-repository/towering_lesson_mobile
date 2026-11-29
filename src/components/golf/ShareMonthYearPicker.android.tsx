@@ -71,7 +71,7 @@ export function ShareMonthYearPicker({
                         onClick={() => select(value, month)}
                     >
                         <FilterChip.Label>
-                            <Text>{String(value)}</Text>
+                            <Text style={typography.body}>{String(value)}</Text>
                         </FilterChip.Label>
                     </FilterChip>
                 ))}
@@ -89,7 +89,10 @@ export function ShareMonthYearPicker({
                                     onClick={() => select(year, value)}
                                 >
                                     <FilterChip.Label>
-                                        <Text modifiers={[fillMaxWidth()]} style={{ textAlign: "center" }}>
+                                        <Text
+                                            modifiers={[fillMaxWidth()]}
+                                            style={{ ...typography.body, textAlign: "center" }}
+                                        >
                                             {monthFormatter.format(new Date(Date.UTC(year, value, 1)))}
                                         </Text>
                                     </FilterChip.Label>

@@ -7,6 +7,14 @@ export type MemberTicketPauseResponse = {
     pausedEndDate: string;
 };
 
+export type TicketBookingBlockedReason =
+    | "RESERVATION_LIMIT_REACHED"
+    | "TICKET_FULLY_USED"
+    | "TICKET_EXPIRED"
+    | "TICKET_INACTIVE"
+    | "TICKET_USAGE_INVALID"
+    | "BOOKING_NOT_SUPPORTED";
+
 export type MemberTicketSummaryResponse = {
     id: number;
     coachName: string | null;
@@ -21,6 +29,7 @@ export type MemberTicketSummaryResponse = {
     endDate: string | null;
     effectiveStatus: TicketStatus | "TRANSFERRED";
     canStartBooking: boolean;
+    bookingBlockedReason: TicketBookingBlockedReason | null;
     pauses: MemberTicketPauseResponse[];
 };
 

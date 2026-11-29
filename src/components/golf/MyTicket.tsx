@@ -1,7 +1,6 @@
 import { AppText } from "@/design-system/components/AppText";
 import { AnimatedPressable, CompactEmptyState } from "@/design-system";
 import { isBookableTicketType } from "@/design-system/utils/ticket-type";
-import { typography } from "@/design-system/utils/typography";
 import { prefetchTicketAvailability } from "@/lib/booking/prefetchTicketAvailability";
 import { useDayClock } from "@/lib/hook/useMinuteClock";
 import { useNavigationLock } from "@/lib/hook/useNavigationLock";
@@ -92,7 +91,7 @@ function MyTicket() {
                     disabled={isLocked}
                     haptic="selection"
                     hitSlop={12}
-                    className="justify-center rounded-lg px-2 py-1"
+                    className="justify-center rounded-xl px-2 py-1"
                     onPressIn={() => {
                         if (!isLocked) {
                             void queryClient.prefetchInfiniteQuery(
@@ -109,16 +108,7 @@ function MyTicket() {
                         });
                     }}
                 >
-                    <AppText
-                        variant="label"
-                        color="primary"
-                        wrap={false}
-                        textStyle={{
-                            lineHeight: typography.subtext.lineHeight,
-                            fontSize: typography.subtext.fontSize,
-                            fontWeight: "600" as const,
-                        }}
-                    >
+                    <AppText variant="label" color="primary" wrap={false} textStyle={{ fontWeight: "600" }}>
                         {t("tickets.viewAll")}
                     </AppText>
                 </AnimatedPressable>
@@ -158,7 +148,6 @@ function MyTicket() {
                                     todayKey={todayKey}
                                     disabled={isLocked}
                                     onPress={handleTicketPress}
-                                    fullWidth
                                 />
                             </View>
                         ))}

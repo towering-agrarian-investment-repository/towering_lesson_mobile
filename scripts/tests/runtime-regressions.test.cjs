@@ -230,6 +230,7 @@ test("monthly and yearly share cards report readiness again after artwork recove
             "@/components/golf/HappyLogo": { HappyGolfLogo: "HappyGolfLogo" },
             "@/design-system/components/charts/activity-chart-data": { getActivityStatusColor: () => "#000" },
             "@/design-system/utils/color": { colorWithOpacity: () => "transparent" },
+            "@/design-system/utils/typography": load("src/design-system/utils/typography.ts", {}),
             "@/design-system/utils/theme": {
                 getThemeColors: () => ({}),
                 useTheme: () => ({ resolvedScheme: "dark" }),
@@ -366,6 +367,7 @@ test("confirmation honors server booking eligibility and uses the original reser
         },
         "@/utils/status-tone": status,
         "@/utils/ticket-pause": { getTicketPausePeriods: () => [], isTicketDatePaused: () => false },
+        "@/utils/ticket-booking": load("src/utils/ticket-booking.ts", {}),
         "@/utils/time-helper": {
             formatDateForAPI: () => params.date,
             formatDateMedium: () => params.date,
@@ -445,6 +447,102 @@ function findElement(tree, predicate) {
     if (!React.isValidElement(tree)) return null;
     return predicate(tree) ? tree : findElement(tree.props.children, predicate);
 }
+
+test("lesson posts show closed review states without inviting or claiming an unsubmitted review", () => {
+    const lessonLog = {
+        id: 1,
+        lessonDate: "2026-11-29T10:00:00+07:00",
+        coachName: "Coach",
+        reservation: null,
+        body: null,
+        videoUrl: null,
+        ratings: null,
+        comment: null,
+        status: "NOT_WRITTEN",
+    };
+    const mocks = {
+        react: hooks().react,
+        "react-native": { View: "View", RefreshControl: "RefreshControl" },
+        "react-i18next": {
+            useTranslation: () => ({ t: (key) => key, i18n: { resolvedLanguage: "en" } }),
+        },
+        "@/design-system": {
+            Screen: "Screen",
+            ActionButton: "ActionButton",
+            AnimatedPressable: "AnimatedPressable",
+            cn: (...classes) => classes.filter(Boolean).join(" "),
+        },
+        "@/design-system/components/AppText": { AppText: "AppText" },
+        "@/design-system/utils/theme": { useTheme: () => ({ colors: {} }) },
+        "@/lib/hook/usePullToRefresh": { usePullToRefresh: () => ({ refreshing: false }) },
+        "@/lib/hook/useNavigationLock": { useNavigationLock: () => ({ isLocked: false }) },
+        "@/lib/hook/useLessonLog": {
+            useMemberLessonLogById: () => ({ data: { data: lessonLog } }),
+            useMemberLessonLogs: () => ({ data: { items: [lessonLog] } }),
+        },
+        "@/lib/hook/useReservation": {},
+        "@/utils/time-helper": {
+            formatDateForDisplay: (value) => value,
+            formatMonthYear: () => "November 2026",
+            getMonthKey: () => "2026-11",
+        },
+        "@/utils/timezone": { APP_TIME_ZONE: "Asia/Phnom_Penh", toAppTimeZoneDate: (value) => new Date(value) },
+        "@tanstack/react-query": { useQueryClient: () => ({}) },
+        "@shopify/flash-list": { FlashList: "FlashList" },
+        expo: {},
+        "expo-video": {},
+        "expo-router": {
+            useLocalSearchParams: () => ({ id: "1" }),
+            useRouter: () => ({}),
+            useNavigation: () => ({}),
+        },
+        "lucide-react-native/icons/calendar-days": { default: "CalendarDays" },
+        "lucide-react-native/icons/chevron-right": { default: "ChevronRight" },
+        "lucide-react-native/icons/play": { default: "Play" },
+        "lucide-react-native/icons/star": { default: "Star" },
+        "lucide-react-native/icons/video": { default: "Video" },
+    };
+    const Detail = load("src/app/(app)/lesson-log/[id]/index.tsx", mocks).default;
+    const List = load("src/app/(app)/lesson-log/index.tsx", mocks).default;
+    const hasText = (tree, value) =>
+        Boolean(findElement(tree, (element) => element.type === "AppText" && element.props.children === value));
+
+    for (const status of ["NOT_WRITTEN", "AWAITING", "APPROVED"]) {
+        for (const review of [
+            { ratings: null, comment: " " },
+            { ratings: 4, comment: null },
+            { ratings: null, comment: "Good lesson" },
+        ]) {
+            Object.assign(lessonLog, { status, ...review });
+            const submitted = review.ratings > 0 || Boolean(review.comment?.trim());
+            const closed = status === "APPROVED";
+            const detail = Detail();
+            const list = findElement(List(), (element) => element.type === "FlashList");
+            const row = list.props.renderItem({ item: { kind: "item", item: lessonLog }, index: 0 });
+            const renderedRow = row.type.type(row.props);
+
+            assert.equal(
+                hasText(
+                    renderedRow,
+                    submitted
+                        ? "lessonLog.commentSubmitted"
+                        : closed
+                          ? "lessonLog.reviewPeriodEndedTitle"
+                          : "lessonLog.leaveReview",
+                ),
+                true,
+            );
+            assert.equal(hasText(detail, "lessonLog.commentSubmitted"), submitted);
+            assert.equal(hasText(detail, "lessonLog.reviewPeriodEndedMessage"), closed && !submitted);
+            assert.equal(hasText(detail, "lessonLog.canLeaveReviewMessage"), !closed && !submitted);
+            assert.equal(hasText(detail, "lessonLog.reviewSubmittedMessage"), submitted && !review.comment?.trim());
+            assert.equal(
+                detail.props.footer?.props.label ?? null,
+                closed ? null : submitted ? "lessonLog.editReview" : "lessonLog.leaveReview",
+            );
+        }
+    }
+});
 
 function pullRefreshHarness(refresh) {
     const values = [];
@@ -566,6 +664,53 @@ test("refresh controls do not use background query flags as pull indicators", ()
     assert.deepEqual(violations, []);
 });
 
+test("reservation rows keep their date column unless their section provides date context", () => {
+    const groupedScenes = [
+        path.join("src", "components", "golf", "reservation", "ReservationTabScene.tsx"),
+        path.join("src", "components", "golf", "ActivityOverview.tsx"),
+        path.join("src", "components", "golf", "TodayReservation.tsx"),
+    ];
+    const hiddenDateFiles = new Set();
+
+    function scan(directory) {
+        for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+            const file = path.join(directory, entry.name);
+            if (entry.isDirectory()) {
+                scan(file);
+                continue;
+            }
+            if (!file.endsWith(".tsx")) continue;
+            const source = ts.createSourceFile(file, fs.readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
+            function visit(node) {
+                if (
+                    (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
+                    node.tagName.getText(source) === "ReservationRow"
+                ) {
+                    const prop = node.attributes.properties.find(
+                        (attribute) => ts.isJsxAttribute(attribute) && attribute.name.text === "showDate",
+                    );
+                    if (
+                        prop?.initializer &&
+                        ts.isJsxExpression(prop.initializer) &&
+                        prop.initializer.expression?.getText(source) === "false"
+                    ) {
+                        hiddenDateFiles.add(path.relative(path.join(__dirname, "../.."), file));
+                    }
+                }
+                ts.forEachChild(node, visit);
+            }
+            visit(source);
+        }
+    }
+
+    scan(path.join(__dirname, "../../src"));
+    assert.deepEqual(
+        [...hiddenDateFiles].sort(),
+        groupedScenes.sort(),
+        "Only reservation groups, selected activity days, and today's section hide the row date column",
+    );
+});
+
 for (const file of ["src/app/(app)/select-time.tsx", "src/app/(app)/select-lesson-slot.tsx"]) {
     test(`${file}: failed refresh keeps cached slots visible, initial failure still offers retry`, () => {
         const h = hooks();
@@ -670,6 +815,7 @@ test("storage failures allow onboarding and theme bootstrap to finish", async ()
             3,
             {
                 "expo-system-ui": { setBackgroundColorAsync: async () => {} },
+                "./typography": load("src/design-system/utils/typography.ts", {}),
                 "react-native": {
                     Appearance: { setColorScheme() {} },
                     useColorScheme: () => "light",
@@ -962,13 +1108,94 @@ test("API cancellation aborts authentication and never dispatches the protected 
     assert.equal(authCalls, 1, "Already cancelled queries do not request a token");
 });
 
+test("profile keeps its scroll container mounted as loading and error states resolve", () => {
+    const h = hooks();
+    let profile = { isLoading: true };
+    let groups;
+    const scrollRef = { current: null };
+    const { default: ProfileScreen } = load("src/app/(app)/(tabs)/profile/index.tsx", {
+        react: { ...h.react, useRef: (value) => (value === null ? scrollRef : { current: value }) },
+        "@/components/golf/profile/ProfileRows": { ProfileHeader: "ProfileHeader" },
+        "@/components/golf/profile/ProfileSections": {
+            ProfileAppearanceSection: "Appearance",
+            ProfileGeneralInfoSection: "GeneralInfo",
+            ProfileParentsSection: "Parents",
+            ProfilePersonalRecordSection: "PersonalRecord",
+            ProfileSchoolInfoSection: "SchoolInfo",
+            ProfileSettingsSection: "Settings",
+        },
+        "@/components/golf/profile/ProfilePreferenceSheet": {
+            LanguagePreferenceSheet: "LanguagePreferenceSheet",
+            ThemePreferenceSheet: "ThemePreferenceSheet",
+            PrimaryColorPreferenceSheet: "PrimaryColorPreferenceSheet",
+        },
+        "@/components/golf/profile/ProfileSignOutSheet": { ProfileSignOutSheet: "SignOutSheet" },
+        "@/components/golf/profile/ProfileSkeleton": { ProfileSkeleton: "ProfileSkeleton" },
+        "@/components/golf/profile/ProfileUpdateBanner": { ProfileUpdateBanner: "UpdateBanner" },
+        "@/components/golf/profile/ProfileVersionFooter": { ProfileVersionFooter: "VersionFooter" },
+        "@/design-system": {
+            Screen: "Screen",
+            ErrorState: "ErrorState",
+            ImageViewerModal: "ImageViewerModal",
+            ActionButton: "ActionButton",
+        },
+        "@/design-system/components/AppToast": {},
+        "@/i18n": { resolveLanguage: () => "en" },
+        "@/lib/hook/useLessonLog": { useMemberLessonLogCount: () => ({}) },
+        "@/lib/hook/useMemberLessonFlow": { useMemberGroups: () => ({ data: groups }) },
+        "@/lib/hook/usePullToRefresh": { usePullToRefresh: () => ({}) },
+        "@/lib/hook/useUser": { useGetMemberProfile: () => profile },
+        "@/service/auth": {},
+        "@tanstack/react-query": { useQueryClient: () => ({}) },
+        "expo-haptics": {},
+        "expo-router": {
+            useFocusEffect() {},
+            useIsFocused: () => true,
+            useScrollToTop(ref) {
+                assert.equal(ref, scrollRef);
+            },
+        },
+        "react-i18next": { useTranslation: () => ({ t: (key) => key, i18n: {} }) },
+        "react-native": { RefreshControl: "RefreshControl", View: "View" },
+    });
+    const loading = ProfileScreen();
+    const initialScreen = React.Children.toArray(loading.props.children)[0];
+    assert.equal(initialScreen.type, "Screen");
+    assert.equal(initialScreen.props.children.type, "ProfileSkeleton");
+
+    for (const next of [{ isError: true }, { data: { data: { name: "Member" } } }]) {
+        profile = next;
+        const tree = ProfileScreen();
+        const screen = React.Children.toArray(tree.props.children)[0];
+        assert.equal(tree.type, loading.type, "The scroll container keeps the same parent");
+        assert.equal(screen.type, initialScreen.type);
+        assert.equal(screen.key, initialScreen.key);
+        assert.equal(screen.props.scrollRef, initialScreen.props.scrollRef);
+        assert.equal(screen.props.children.type, next.isError ? "ErrorState" : "View");
+        for (const type of ["LanguagePreferenceSheet", "ThemePreferenceSheet", "PrimaryColorPreferenceSheet"]) {
+            assert.equal(
+                findElement(screen, (element) => element.type === type),
+                null,
+                "Preference sheets stay outside scroll content",
+            );
+            assert.ok(React.Children.toArray(tree.props.children).some((element) => element.type === type));
+        }
+    }
+    assert.equal(findElement(ProfileScreen(), (element) => element.type === "PersonalRecord").props.hasGroups, false);
+    groups = { data: [] };
+    assert.equal(findElement(ProfileScreen(), (element) => element.type === "PersonalRecord").props.hasGroups, false);
+    groups = { data: [{ groupId: 1 }] };
+    assert.equal(findElement(ProfileScreen(), (element) => element.type === "PersonalRecord").props.hasGroups, true);
+});
+
 test("preference sheets block duplicate saves and dismissal, and stay open when saving fails", async () => {
     for (const fails of [false, true]) {
         const h = hooks();
         let finish,
-            saves = 0;
-        const { ProfilePreferenceRow } = load(
-            "src/components/golf/profile/ProfilePreferenceRow.tsx",
+            saves = 0,
+            dismissals = 0;
+        const { ProfilePreferenceSheet } = load(
+            "src/components/golf/profile/ProfilePreferenceSheet.tsx",
             {
                 react: h.react,
                 "@/design-system/components/AppText": { AppText: "AppText" },
@@ -979,8 +1206,14 @@ test("preference sheets block duplicate saves and dismissal, and stay open when 
                     useTheme: () => ({ colors: {} }),
                 },
                 "@/design-system/utils/cn": { cn: (...values) => values.join(" ") },
+                "@/design-system/utils/theme": {},
+                "@/i18n": {},
+                "./ProfileRows": {},
                 "@expo/ui": { RNHostView: "RNHostView" },
                 "lucide-react-native/icons/check": { __esModule: true, default: "Check" },
+                "lucide-react-native/icons/moon": { default: "Moon" },
+                "lucide-react-native/icons/smartphone": { default: "Smartphone" },
+                "lucide-react-native/icons/sun": { default: "Sun" },
                 "react-i18next": { useTranslation: () => ({ t: (key) => key }) },
                 "react-native": {
                     ActivityIndicator: "ActivityIndicator",
@@ -991,9 +1224,10 @@ test("preference sheets block duplicate saves and dismissal, and stay open when 
             },
             { process: { env: { EXPO_OS: "ios" } } },
         );
-        const tree = ProfilePreferenceRow({
+        const tree = ProfilePreferenceSheet({
+            isPresented: true,
+            onDismiss: () => dismissals++,
             title: "Theme",
-            accessibilityLabel: "Theme",
             description: "Theme",
             value: "light",
             disabled: false,
@@ -1016,16 +1250,28 @@ test("preference sheets block duplicate saves and dismissal, and stay open when 
         const rows = elements.filter((element) => element.type === "ListRow");
         const sheet = elements.find((element) => element.type === "PendingBottomSheet");
         rows[0].props.onPress();
-        rows[1].props.onPress();
-        rows[1].props.onPress();
+        rows[0].props.onPress();
         sheet.props.onDismiss();
+        elements.find((element) => element.type === "ActionButton").props.onPress();
         assert.equal(saves, 1, "Duplicate selections share one save");
-        assert.equal(h.states[0], true, "Keep sheet open while saving");
+        assert.equal(dismissals, 0, "Native dismissal and Cancel stay blocked while saving");
+        assert.equal(h.states[0], "dark");
         finish();
         await flush();
-        assert.equal(h.states[0], fails, "Only successful saves close the sheet");
-        assert.equal(h.states[1], null);
-        assert.equal(h.states[2], fails ? "common.requestError" : null, "Errors stay inside the native sheet");
+        assert.equal(dismissals, fails ? 0 : 1, "Only successful saves close the sheet");
+        assert.equal(h.states[0], null);
+        assert.equal(h.states[1], fails ? "common.requestError" : null, "Errors stay inside the native sheet");
+        if (fails) {
+            rows[0].props.onPress();
+            assert.equal(saves, 2, "A failed save can be retried");
+            assert.equal(h.states[1], null, "Retry clears the old error");
+            assert.equal(dismissals, 0);
+            finish();
+            await flush();
+            sheet.props.onDismiss();
+            assert.equal(dismissals, 1, "The sheet can be dismissed after a failed retry finishes");
+            assert.equal(h.states[1], null, "Closing clears the error before reopening");
+        }
     }
 });
 
@@ -1055,7 +1301,6 @@ test("activity keeps one initial skeleton and loads day details within the overv
         },
         "@/design-system/components/AppText": { AppText: "AppText" },
         "@/design-system/components/charts/activity-chart-data": {
-            formatActivityDate: (date) => date,
             toDateKey: (value) =>
                 typeof value === "string"
                     ? value
@@ -1065,7 +1310,7 @@ test("activity keeps one initial skeleton and loads day details within the overv
         },
         "@/design-system/components/charts/activity-heatmap-layout": {},
         "@/components/golf/ActivitySharePreview": { ActivitySharePreview: "ActivitySharePreview" },
-        "@/components/golf/ReservationCard": { default: "ReservationCard" },
+        "@/components/golf/ReservationRow": { default: "ReservationRow" },
         "@/components/golf/activity-display-data": { mapActivityDays: (days) => days },
         "@/lib/hook/useMemberActivity": {
             useMemberActivitySummary: () => summary,
@@ -1081,7 +1326,12 @@ test("activity keeps one initial skeleton and loads day details within the overv
             },
         },
         "@/lib/hook/useUser": { useGetMemberProfile: () => ({}) },
-        "@/utils/time-helper": { formatDateForAPI: () => today },
+        "@/utils/time-helper": {
+            formatDateForAPI: () => today,
+            formatDateShort: (date) => date,
+            formatDateMedium: (date) => date,
+        },
+        "@/utils/timezone": { APP_TIME_ZONE: "Asia/Phnom_Penh" },
     });
 
     const getSkeleton = () =>
@@ -1117,15 +1367,170 @@ test("activity keeps one initial skeleton and loads day details within the overv
 // `memo` is flattened so the scene can be invoked directly. `usePullToRefresh`
 // is the real implementation, loaded against the same React harness, because
 // these tests cover how the scene wires pull-to-refresh to pagination.
+test("reservation All/Upcoming/Past tabs default to Upcoming and category labels scroll in every language", () => {
+    const languages = Object.fromEntries(
+        ["en", "km", "ko", "zh", "ja"].map((locale) => [locale, load(`src/i18n/resources/${locale}.ts`, {}).default]),
+    );
+    let language = "en";
+    let cursor = 0;
+    const states = [];
+    const now = Date.parse("2026-11-29T10:00:00+07:00");
+    const categoryResults = { group: undefined, program: undefined };
+    const periodResults = {};
+    const screen = load("src/app/(app)/reservation.tsx", {
+        react: {
+            ...React,
+            useState(initial) {
+                const index = cursor++;
+                if (!(index in states)) states[index] = initial;
+                return [
+                    states[index],
+                    (value) => {
+                        states[index] = value;
+                    },
+                ];
+            },
+            useMemo: (fn) => fn(),
+            useCallback: (fn) => fn,
+        },
+        "@/components/golf/reservation/ReservationTabScene": { ReservationTabScene: "ReservationTabScene" },
+        "@/design-system": {
+            AnimatedPressable: "AnimatedPressable",
+            cn: (...values) => values.filter(Boolean).join(" "),
+            Screen: "Screen",
+            SwipeableTabBar: "SwipeableTabBar",
+        },
+        "@/design-system/components/AppText": { AppText: "AppText" },
+        "@/design-system/utils/theme": { useTheme: () => ({ resolvedScheme: "light" }) },
+        "@/lib/hook/useMinuteClock": { useDayClock: () => now },
+        "@/lib/hook/useReservation": {
+            useMemberReservations: (type, period, enabled) => {
+                assert.equal(enabled, true);
+                if (period === "all" && (type === "group" || type === "program")) {
+                    return { data: categoryResults[type] };
+                }
+                assert.ok(period === "all" || period === "upcoming" || period === "past");
+                return { data: periodResults[`${type}:${period}`] };
+            },
+        },
+        "expo-router": { useIsFocused: () => true },
+        "react-i18next": {
+            useTranslation: () => ({
+                t: (key) => key.split(".").reduce((value, part) => value?.[part], languages[language]) ?? key,
+                i18n: { language },
+            }),
+        },
+        "react-native": { ScrollView: "ScrollView", View: "View" },
+        "react-native-reanimated": { useReducedMotion: () => false },
+        "react-native-tab-view": { TabView: "TabView" },
+    }).default;
+    function pager() {
+        cursor = 0;
+        return findElement(screen(), (element) => element.type === "TabView");
+    }
+    assert.equal(findElement(screen(), (element) => element.type === "Screen").props.topPadding, 0);
+    assert.equal(pager().props.navigationState.index, 1);
+    assert.deepEqual(
+        Array.from(pager().props.navigationState.routes, (route) => route.key),
+        ["all", "upcoming", "past"],
+    );
+    assert.equal(pager().props.navigationState.routes[1].title, "Upcoming", "Missing server totals stay absent");
+    assert.equal(pager().props.navigationState.routes[0].title, "All", "Missing server totals stay absent");
+    periodResults["all:upcoming"] = { counts: { upcoming: 0, past: 1234 } };
+    assert.equal(pager().props.navigationState.routes[0].title, "All 1,234");
+    assert.equal(pager().props.navigationState.routes[1].title, "Upcoming 0");
+    assert.equal(pager().props.navigationState.routes[2].title, "Past 1,234");
+    pager().props.onIndexChange(0);
+    periodResults["all:all"] = { counts: { all: 1240, upcoming: 1, past: 1234 } };
+    const combined = pager();
+    assert.equal(combined.props.navigationState.routes[0].title, "All 1,240");
+    const combinedScene = combined.props.renderScene({ route: combined.props.navigationState.routes[0] });
+    assert.equal(combinedScene.props.period, "all");
+    assert.equal(combinedScene.props.isActive, true);
+    pager().props.onIndexChange(1);
+    function categoryPills() {
+        return findElement(pager().props.renderTabBar({}), (element) => element.props.accessibilityRole === "tablist")
+            .props.children;
+    }
+    assert.deepEqual(
+        Array.from(categoryPills(), (pill) => pill.key),
+        ["all", "bay", "private"],
+    );
+    for (const [hasGroup, hasProgram] of [
+        [false, false],
+        [true, false],
+        [false, true],
+        [true, true],
+    ]) {
+        categoryResults.group = { items: hasGroup ? [{ id: 1 }] : [] };
+        categoryResults.program = { items: hasProgram ? [{ id: 2 }] : [] };
+        assert.deepEqual(
+            Array.from(categoryPills(), (pill) => pill.key),
+            ["all", "bay", "private", ...(hasGroup ? ["group"] : []), ...(hasProgram ? ["program"] : [])],
+        );
+    }
+    for (const locale of Object.keys(languages)) {
+        language = locale;
+        const bar = pager().props.renderTabBar({});
+        const scroll = findElement(bar, (element) => element.type === "ScrollView");
+        assert.equal(scroll.props.horizontal, true);
+        const categoryList = findElement(bar, (element) => element.props.accessibilityRole === "tablist");
+        assert.equal(categoryList.props.children.length, 5);
+        for (const pill of categoryList.props.children) {
+            assert.match(pill.props.className, /min-h-12/);
+            const label = findElement(pill, (element) => element.type === "AppText");
+            assert.equal(label.props.children, languages[locale].reservations.tabs[pill.key]);
+            assert.equal(label.props.numberOfLines, undefined, "Translated category labels can size naturally");
+            pill.props.onPress();
+            const current = pager();
+            const scene = current.props.renderScene({ route: current.props.navigationState.routes[1] });
+            assert.equal(scene.props.type, pill.key);
+            assert.equal(scene.props.period, "upcoming");
+        }
+    }
+    pager().props.onIndexChange(2);
+    const past = pager();
+    assert.equal(past.props.renderScene({ route: past.props.navigationState.routes[2] }).props.isActive, true);
+    assert.equal(
+        past.props.navigationState.routes[2].title,
+        languages[language].reservations.period.past,
+        "Other categories do not reuse All totals",
+    );
+    periodResults["program:past"] = { counts: { upcoming: 2, past: 8 } };
+    assert.equal(pager().props.navigationState.routes[2].title, `${languages[language].reservations.period.past} 8`);
+    categoryResults.program = { items: [] };
+    const withoutProgram = pager();
+    assert.equal(
+        withoutProgram.props.renderScene({ route: withoutProgram.props.navigationState.routes[2] }).props.type,
+        "all",
+        "A category that disappears falls back to All",
+    );
+});
+
 for (const reservationType of [null, "all", "bay", "private", "group", "program"]) {
     test(`${reservationType ? `reservations/${reservationType}` : "notifications"}: background updates and overlapping refresh/pagination stay separate`, async () => {
         const values = [];
+        const destinations = [];
+        const scenePeriod = "past";
+        const sceneActive = true;
         let cursor = 0,
             completeRefresh,
             refreshes = 0,
             nextPages = 0;
         const result = {
-            data: { items: [{ id: 1, isRead: true, createdAt: "2026-01-05T10:00:00" }] },
+            data: {
+                items: [
+                    {
+                        id: 1,
+                        isRead: true,
+                        createdAt: "2026-01-05T10:00:00",
+                        reservationType: "bay",
+                        reservationStatus: "COMPLETED",
+                        startTime: "2026-01-05T10:00:00+07:00",
+                        endTime: "2026-01-05T11:00:00+07:00",
+                    },
+                ],
+            },
             isLoading: false,
             isError: false,
             isFetchNextPageError: false,
@@ -1187,10 +1592,11 @@ for (const reservationType of [null, "all", "bay", "private", "group", "program"
                     prefetchQuery: async () => {},
                 }),
             },
-            "react-i18next": { useTranslation: () => ({ t: (key) => key }) },
+            "react-i18next": { useTranslation: () => ({ t: (key) => key, i18n: { language: "en" } }) },
             "react-native": {
                 ActivityIndicator: "ActivityIndicator",
-                Linking: { openURL: async () => {} },
+                AppState: { addEventListener: () => ({ remove() {} }) },
+                Linking: { openSettings: async () => {}, openURL: async () => {} },
                 RefreshControl: "RefreshControl",
                 ScrollView: "ScrollView",
                 View: "View",
@@ -1206,12 +1612,16 @@ for (const reservationType of [null, "all", "bay", "private", "group", "program"
             reservationType
                 ? {
                       ...shared,
-                      "@/components/golf/ReservationCard": {
-                          default: "ReservationCard",
-                          ReservationCardSkeleton: "ReservationCardSkeleton",
+                      "@/components/golf/ReservationRow": {
+                          __esModule: true,
+                          default: "ReservationRow",
+                          ReservationRowSkeleton: "ReservationRowSkeleton",
                       },
                       "@/design-system": {
                           ActionButton: "ActionButton",
+                          CompactEmptyState: "CompactEmptyState",
+                          ListRetryFooter: "ListRetryFooter",
+                          useTheme: () => ({ colors: { primary: "#00AEEF" } }),
                           EmptyState: "EmptyState",
                           ErrorState: "ErrorState",
                           Skeleton: "Skeleton",
@@ -1219,13 +1629,26 @@ for (const reservationType of [null, "all", "bay", "private", "group", "program"
                       },
                       "@/lib/hook/useReservation": {
                           getMemberReservationDetailQueryOptions: () => ({}),
-                          useMemberReservations: (type) => {
+                          useMemberReservations: (type, period, enabled) => {
                               assert.equal(type, reservationType);
+                              assert.equal(period, scenePeriod);
+                              assert.equal(enabled, sceneActive);
                               return result;
                           },
                       },
-                      "@/utils/time-helper": { formatDateWeekdayYear: () => "Jan 5, 2026" },
-                      "expo-router": { useRouter: () => ({ push() {} }) },
+                      "@/utils/time-helper": {
+                          formatDateForAPI: (value) =>
+                              new Date(new Date(value).getTime() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10),
+                      },
+                      "@/utils/timezone": load("src/utils/timezone.ts", { "@date-fns/tz": require("@date-fns/tz") }),
+                      "date-fns/addDays": require("date-fns/addDays"),
+                      "expo-router": {
+                          useRouter: () => ({
+                              push(href) {
+                                  destinations.push(href);
+                              },
+                          }),
+                      },
                   }
                 : {
                       ...shared,
@@ -1238,6 +1661,7 @@ for (const reservationType of [null, "all", "bay", "private", "group", "program"
                           NoticeListFooter: "NoticeListFooter",
                           NoticeListHeader: "NoticeListHeader",
                           NotificationListSkeleton: "NotificationListSkeleton",
+                          NotificationPermissionBanner: "NotificationPermissionBanner",
                           NotificationSectionHeader: "NotificationSectionHeader",
                           NotificationSeparator: "NotificationSeparator",
                       },
@@ -1280,7 +1704,13 @@ for (const reservationType of [null, "all", "bay", "private", "group", "program"
         function findSceneElement(type) {
             cursor = 0;
             const tree = reservationType
-                ? scene.ReservationTabScene({ type: reservationType, isActive: true })
+                ? scene.ReservationTabScene({
+                      type: reservationType,
+                      isActive: sceneActive,
+                      period: scenePeriod,
+                      referenceTime: Date.parse("2026-01-06T00:00:00+07:00"),
+                      onShowAllCategories() {},
+                  })
                 : scene.default();
             return findElement(tree, (element) => element.type === type);
         }
@@ -1330,6 +1760,21 @@ for (const reservationType of [null, "all", "bay", "private", "group", "program"
         assert.equal(nextPages, 1);
         result.isFetching = result.isFetchingNextPage = true;
         assert.equal(findList().props.refreshControl.props.refreshing, false, "Pagination uses the footer spinner");
+        if (reservationType) {
+            const list = findList();
+            const rendered = list.props.renderItem({ item: list.props.data[0], index: 0 });
+            const row = findElement(rendered, (element) => element.type === "ReservationRow");
+            // The date group header above each day replaces the row's date column.
+            assert.equal(row.props.showDate, false);
+            assert.equal(row.props.showWeekday, false);
+            const dateHeader = findElement(rendered, (element) => element.type === "AppText");
+            assert.ok(dateHeader, "Each new day renders a date group header");
+            assert.ok(String(dateHeader.props.children).length > 0);
+            row.props.onPress(result.data.items[0]);
+            assert.equal(destinations[0].pathname, "/reservation/[id]");
+            assert.equal(destinations[0].params.id, "1");
+            assert.equal(destinations[0].params.type, "bay");
+        }
     });
 }
 
@@ -1601,4 +2046,315 @@ test("resizing a lesson session selector keeps the selected pill visible", () =>
     selector = render();
     assert.equal(offsets.at(-1), 500);
     assert.equal(selector.selectedSessionId, 1);
+});
+
+test("ticket Book and detail actions have separate touch areas and respect server eligibility", () => {
+    let bookings = 0,
+        details = 0;
+    const Card = load("src/components/golf/TicketHistoryCard.tsx", {
+        react: { memo: (component) => component },
+        "react-native": { View: "View" },
+        "react-i18next": { useTranslation: () => ({ t: (key) => key, i18n: { resolvedLanguage: "en" } }) },
+        "@/design-system": {
+            ActionButton: "ActionButton",
+            AnimatedPressable: "AnimatedPressable",
+            cn: (...classes) => classes.filter(Boolean).join(" "),
+        },
+        "@/design-system/components/AppText": { AppText: "AppText" },
+        "@/design-system/utils/theme": { useTheme: () => ({ colors: {} }) },
+        "@/design-system/utils/ticket-type": {
+            formatTicketTypeLabel: () => "Bay",
+            getTicketTypeTone: () => ({ color: "primary" }),
+        },
+        "@/utils/status-tone": {
+            getTicketStatusGroup: () => "active",
+            getTicketStatusLabel: () => "Active",
+            getTicketStatusTone: () => ({ color: "primary" }),
+        },
+        "@/utils/ticket-pause": { getTicketPausePeriods: () => [] },
+        "@/utils/time-helper": { formatDateDotted: (value) => value },
+        "@/utils/timezone": { toAppTimeZoneDate: (value) => new Date(value) },
+        "date-fns/differenceInCalendarDays": { differenceInCalendarDays: () => 30 },
+        "lucide-react-native/icons/chevron-right": { default: "ChevronRight" },
+        "./TicketBookingNotice": { TicketBookingNotice: "TicketBookingNotice" },
+        "./TicketPausePeriods": { TicketPausePeriods: "TicketPausePeriods" },
+        "./TicketTypeIcon": { TicketTypeIcon: "TicketTypeIcon" },
+    }).default;
+    const props = {
+        item: {
+            id: 1,
+            name: "Bay ticket",
+            type: "BAY_USAGE",
+            canStartBooking: true,
+            totalCount: 10,
+            remainingCount: 4,
+        },
+        todayKey: "2026-11-29",
+        showBookAction: true,
+        onPress: () => details++,
+        onBookPress: () => bookings++,
+    };
+    const tree = Card(props);
+    function checkTouchAreas(element, insidePressable = false) {
+        if (Array.isArray(element)) return element.forEach((child) => checkTouchAreas(child, insidePressable));
+        if (!React.isValidElement(element)) return;
+        if (element.type === "ActionButton") {
+            assert.equal(insidePressable, false, "A native Book tap must not be intercepted by a parent pressable");
+        }
+        checkTouchAreas(element.props.children, insidePressable || element.type === "AnimatedPressable");
+    }
+    checkTouchAreas(tree);
+    findElement(tree, (element) => element.type === "ActionButton").props.onPress();
+    assert.equal(bookings, 1);
+    assert.equal(details, 0);
+    findElement(tree, (element) => element.type === "AnimatedPressable").props.onPress();
+    assert.equal(details, 1);
+    assert.equal(
+        findElement(Card({ ...props, disabled: true }), (element) => element.type === "ActionButton").props.disabled,
+        true,
+    );
+    assert.equal(
+        findElement(Card({ ...props, showBookAction: false }), (element) => element.type === "ActionButton"),
+        null,
+    );
+    props.item.canStartBooking = false;
+    assert.equal(
+        findElement(Card(props), (element) => element.type === "ActionButton"),
+        null,
+    );
+});
+
+for (const history of [false, true]) {
+    test(`${history ? "ticket history" : "my tickets"}: refresh, pagination, offline reads, and navigation stay coordinated`, async () => {
+        let finishRefresh,
+            refreshCallback,
+            pageCalls = 0,
+            navigations = 0,
+            prefetches = 0,
+            locked = false;
+        const ticket = { id: 1, effectiveStatus: "ACTIVE", canStartBooking: true };
+        const result = {
+            data: { items: [ticket] },
+            fetchStatus: "idle",
+            isFetching: true,
+            hasNextPage: true,
+            refetch: (options) => {
+                assert.equal(options.cancelRefetch, false);
+                return new Promise((resolve) => {
+                    finishRefresh = resolve;
+                });
+            },
+            fetchNextPage: (options) => {
+                assert.equal(options.cancelRefetch, false);
+                pageCalls++;
+            },
+        };
+        const renderPull = pullRefreshHarness(() => refreshCallback());
+        const module = load(history ? "src/app/(app)/ticket-history.tsx" : "src/components/golf/TicketTabScene.tsx", {
+            react: { ...hooks().react, memo: (component) => component },
+            "react-native": { View: "View", RefreshControl: "RefreshControl", ActivityIndicator: "ActivityIndicator" },
+            "react-native-reanimated": { useReducedMotion: () => false },
+            "react-native-tab-view": { TabView: "TabView" },
+            "react-i18next": { useTranslation: () => ({ t: (key) => key }) },
+            "@shopify/flash-list": { FlashList: "FlashList" },
+            "@tanstack/react-query": {
+                useQueryClient: () => ({
+                    prefetchQuery: () => {
+                        prefetches++;
+                    },
+                }),
+            },
+            "@/components/golf/TicketHistoryCard": {
+                __esModule: true,
+                default: "TicketHistoryCard",
+                TicketHistoryCardSkeleton: "TicketHistoryCardSkeleton",
+            },
+            "@/design-system": {
+                Screen: "Screen",
+                EmptyState: "EmptyState",
+                ErrorState: "ErrorState",
+                StateList: "StateList",
+                ListRetryFooter: "ListRetryFooter",
+                useTheme: () => ({ colors: {} }),
+            },
+            "@/lib/hook/useTicket": {
+                MY_TICKET_TYPES: ["BAY_USAGE"],
+                useMemberTickets: () => result,
+                getMemberTicketByIdQueryOptions: () => ({}),
+            },
+            "@/lib/hook/useNavigationLock": {
+                useNavigationLock: () => ({
+                    isLocked: locked,
+                    runWithNavigationLock: (callback) => {
+                        if (!locked) {
+                            locked = true;
+                            callback();
+                        }
+                    },
+                }),
+            },
+            "@/lib/hook/usePullToRefresh": {
+                usePullToRefresh: (callback) => {
+                    refreshCallback = callback;
+                    return renderPull();
+                },
+            },
+            "@/lib/hook/useMinuteClock": { useDayClock: () => 0 },
+            "@/lib/booking/prefetchTicketAvailability": {},
+            "@/utils/time-helper": { formatDateForAPI: () => "2026-11-29" },
+            "@/utils/status-tone": { getTicketStatusGroup: () => "active" },
+            "expo-router": { useIsFocused: () => true, useRouter: () => ({ push: () => navigations++ }) },
+        });
+        const scene = () => {
+            if (!history) return module.TicketTabScene({ type: "all", isActive: true });
+            const tabs = findElement(module.default(), (element) => element.type === "TabView");
+            const child = tabs.props.renderScene({ route: tabs.props.navigationState.routes[0] });
+            return child.type(child.props);
+        };
+        const list = () => findElement(scene(), (element) => element.type === "FlashList");
+        assert.equal(list().props.refreshControl.props.refreshing, false, "Background work is not a manual refresh");
+        const refresh = list().props.refreshControl.props.onRefresh();
+        result.isFetching = false;
+        list().props.onEndReached();
+        assert.equal(pageCalls, 0, "Pagination waits for the manual refresh even when query flags clear");
+        finishRefresh({});
+        await refresh;
+        list().props.onEndReached();
+        assert.equal(pageCalls, 1);
+        result.isFetchNextPageError = true;
+        list().props.onEndReached();
+        assert.equal(pageCalls, 1, "A failed page waits for an explicit retry");
+        list().props.ListFooterComponent.props.onRetry();
+        assert.equal(pageCalls, 2);
+        result.isFetchNextPageError = false;
+
+        if (history) {
+            const header = () => {
+                const current = list();
+                return current.props.renderItem({ item: current.props.data[0], index: 0 });
+            };
+            assert.equal(header().props.count, undefined, "A partial group is not displayed as a complete total");
+            result.hasNextPage = false;
+            assert.equal(header().props.count, 1);
+        }
+        const card = () => {
+            const current = list();
+            const item = history ? current.props.data.find((entry) => entry.type === "item") : ticket;
+            return current.props.renderItem({ item, index: history ? 1 : 0 });
+        };
+        card().props.onPress(ticket);
+        card().props.onPress(ticket);
+        assert.equal(navigations, 1);
+        assert.equal(prefetches, 1, "The navigation lock also blocks repeated prefetches");
+        assert.equal(card().props.disabled, true);
+        result.isError = true;
+        assert.ok(list(), "A refresh failure keeps cached tickets visible");
+        result.data = undefined;
+        result.isError = false;
+        result.fetchStatus = "paused";
+        assert.ok(findElement(scene(), (element) => element.type === "ErrorState"));
+        assert.equal(
+            findElement(scene(), (element) => element.type === "EmptyState"),
+            null,
+        );
+    });
+}
+
+test("ticket restrictions explain all server reasons, including unlimited tickets and legacy responses", () => {
+    const booking = load("src/utils/ticket-booking.ts", {});
+    const t = (key) => key;
+    const reasons = [
+        "RESERVATION_LIMIT_REACHED",
+        "TICKET_FULLY_USED",
+        "TICKET_EXPIRED",
+        "TICKET_INACTIVE",
+        "TICKET_USAGE_INVALID",
+        "BOOKING_NOT_SUPPORTED",
+    ];
+    const { TicketBookingNotice } = load("src/components/golf/TicketBookingNotice.tsx", {
+        "@/design-system/components/AppText": { AppText: "AppText" },
+        "@/utils/ticket-booking": booking,
+        "react-i18next": { useTranslation: () => ({ t }) },
+        "react-native": { View: "View" },
+    });
+    for (const bookingBlockedReason of reasons) {
+        const ticket = { canStartBooking: false, bookingBlockedReason, isUnlimited: true };
+        const message = `tickets.bookingBlockedReasons.${bookingBlockedReason}`;
+        assert.equal(booking.getTicketBookingBlockedMessage(ticket, t), message);
+        assert.equal(TicketBookingNotice({ ticket }).props.children.props.children, message);
+        ticket.canStartBooking = true;
+        assert.equal(TicketBookingNotice({ ticket }), null, "Server eligibility controls the notice");
+    }
+    for (const bookingBlockedReason of [undefined, null, "NEW_SERVER_REASON"]) {
+        assert.equal(
+            booking.getTicketBookingBlockedMessage({ canStartBooking: false, bookingBlockedReason }, t),
+            "tickets.bookingUnavailable",
+        );
+    }
+});
+
+test("reopening ticket lists and details refreshes eligibility after staff check-in", async () => {
+    const callbacks = [];
+    const observedOptions = [];
+    const client = new query.QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const ticket = { canStartBooking: false, bookingBlockedReason: "RESERVATION_LIMIT_REACHED" };
+    const detail = {
+        refetch: () =>
+            client.fetchQuery({
+                queryKey: ["ticket"],
+                queryFn: async () => ({ ...ticket }),
+                staleTime: 0,
+            }),
+    };
+    let listRefreshes = 0;
+    const { useMemberTickets, useMemberTicketById } = load("src/lib/hook/useTicket.ts", {
+        "@/service/ticket-service": {},
+        "../api-response/api-response": {},
+        "expo-router": { useFocusEffect: (callback) => callbacks.push(callback) },
+        react: { useCallback: (callback) => callback },
+        "@tanstack/react-query": {
+            queryOptions: (options) => options,
+            useQueryClient: () => client,
+            useQuery: (options) => {
+                observedOptions.push(options);
+                return detail;
+            },
+            useInfiniteQuery: (options) => {
+                observedOptions.push(options);
+                return {
+                    refetch: () => {
+                        listRefreshes++;
+                    },
+                };
+            },
+        },
+    });
+    try {
+        useMemberTicketById(1);
+        callbacks[0]();
+        await flush();
+        assert.equal(client.getQueryData(["ticket"]).canStartBooking, false);
+        ticket.canStartBooking = true;
+        ticket.bookingBlockedReason = null;
+        callbacks[0]();
+        await flush();
+        assert.equal(client.getQueryData(["ticket"]).canStartBooking, true);
+        assert.equal(client.getQueryData(["ticket"]).bookingBlockedReason, null);
+
+        useMemberTicketById(undefined);
+        assert.equal(callbacks[1](), undefined);
+        useMemberTickets({}, false);
+        callbacks[2]();
+        assert.equal(listRefreshes, 0);
+        useMemberTickets({}, true);
+        callbacks[3]();
+        callbacks[3]();
+        assert.equal(listRefreshes, 2);
+        assert.equal(
+            observedOptions.every((options) => options.refetchOnWindowFocus === "always"),
+            true,
+        );
+    } finally {
+        client.clear();
+    }
 });

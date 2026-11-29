@@ -19,16 +19,19 @@ function load(file, mocks = {}) {
 }
 
 let clockParseCalls = 0;
-const { fmtTime, formatDateForAPI, formatDateMedium, formatDateTimeMedium, getMonthKey } = load("time-helper.ts", {
-    "@/i18n": { language: "en-GB" },
-    "./timezone": load("timezone.ts"),
-    "date-fns/parse": {
-        parse(...args) {
-            clockParseCalls++;
-            return require("date-fns/parse").parse(...args);
+const { fmtTime, formatDateForAPI, formatDateMedium, formatDateDotted, formatDateTimeMedium, getMonthKey } = load(
+    "time-helper.ts",
+    {
+        "@/i18n": { language: "en-GB" },
+        "./timezone": load("timezone.ts"),
+        "date-fns/parse": {
+            parse(...args) {
+                clockParseCalls++;
+                return require("date-fns/parse").parse(...args);
+            },
         },
     },
-});
+);
 
 test("month keys and API dates roll over at Phnom Penh midnight", () => {
     const before = "2026-11-30T16:59:59Z";
@@ -40,6 +43,16 @@ test("month keys and API dates roll over at Phnom Penh midnight", () => {
     assert.equal(formatDateForAPI("2026-12-01"), "2026-12-01");
     assert.equal(getMonthKey("invalid"), null);
     assert.equal(formatDateForAPI("invalid"), "");
+});
+
+test("dotted dates use two-digit years and padded month/day in Phnom Penh", () => {
+    assert.equal(formatDateDotted("2013-11-01"), "13.11.01");
+    assert.equal(formatDateDotted("2026-12-31T16:59:59Z"), "26.12.31");
+    assert.equal(formatDateDotted(new Date("2026-12-31T17:00:00Z")), "27.01.01");
+    assert.equal(formatDateDotted(Date.parse("2026-12-31T17:00:00Z")), "27.01.01");
+    for (const value of [undefined, null, "", "invalid"]) {
+        assert.equal(formatDateDotted(value), "—");
+    }
 });
 
 test("clock-only times stay local to the schedule while timestamps convert to Phnom Penh", () => {

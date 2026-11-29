@@ -22,7 +22,9 @@ const timeHelper = load("time-helper.ts", {
     "@/i18n": { default: { language: "en" } },
     "./timezone": load("timezone.ts"),
 });
-const { getTicketPausePeriods, isTicketDatePaused } = load("ticket-pause.ts", { "./time-helper": timeHelper });
+const { getTicketPausePeriods, isTicketDatePaused, formatTicketPausePeriod } = load("ticket-pause.ts", {
+    "./time-helper": timeHelper,
+});
 
 function pause(id, pausedStartDate, pausedEndDate) {
     return { id, pausedStartDate, pausedEndDate };
@@ -56,4 +58,22 @@ test("missing, invalid, and reversed pause periods leave dates selectable", () =
     const periods = getTicketPausePeriods([pause(2, "invalid", "2026-11-28"), pause(3, "2026-11-28", "2026-11-26")]);
     assert.equal(periods.length, 0);
     assert.equal(isTicketDatePaused(periods, "2026-11-27"), false);
+});
+
+test("pause labels use dotted two-digit years, including cross-year ranges", () => {
+    const t = (_key, { startDate, endDate }) => `${startDate} – ${endDate}`;
+    for (const [startDate, endDate, expected] of [
+        ["2026-11-26", "2026-12-03", "26.11.26 – 26.12.03"],
+        ["2025-11-26", "2025-12-03", "25.11.26 – 25.12.03"],
+        ["2027-01-02", "2027-01-10", "27.01.02 – 27.01.10"],
+        ["2026-12-28", "2027-01-03", "26.12.28 – 27.01.03"],
+    ]) {
+        assert.equal(formatTicketPausePeriod({ id: 1, startDate, endDate }, t), expected);
+    }
+});
+
+test("pause labels preserve the Phnom Penh date across the year boundary", () => {
+    const [period] = getTicketPausePeriods([pause(1, "2026-12-31T16:59:59Z", "2026-12-31T17:00:00Z")]);
+    const t = (_key, { startDate, endDate }) => `${startDate} – ${endDate}`;
+    assert.equal(formatTicketPausePeriod(period, t), "26.12.31 – 27.01.01");
 });

@@ -1,0 +1,8 @@
+/** Native point values matching the corner utilities in src/global.css. */
+export const radius = {
+    sm: 6,
+    md: 12,
+    lg: 16,
+    xl: 24,
+    full: 9999,
+} as const;

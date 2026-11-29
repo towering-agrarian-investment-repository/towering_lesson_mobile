@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { fontFamilies } from "./typography";
 import {
     PRIMARY_COLOR_PREFERENCE_STORAGE_KEY,
     THEME_PREFERENCE_STORAGE_KEY,
@@ -296,11 +297,13 @@ export function getStackHeaderOptions(colors: ThemeColors) {
         headerStyle: { backgroundColor: colors.background },
         headerTintColor: colors.foreground,
         headerTitleStyle: {
+            fontFamily: fontFamilies.bold,
             color: colors.foreground,
             fontWeight: "700" as const,
         },
         headerTitleAlign: "left" as const,
         headerLargeTitleStyle: {
+            fontFamily: fontFamilies.bold,
             color: colors.foreground,
         },
         contentStyle: { backgroundColor: colors.background },

@@ -5,6 +5,7 @@ import { FormPasswordInput, FormTextInput } from "@/components/ui/form";
 import { Screen } from "@/design-system/components/Screen";
 import { triggerNotificationHaptic } from "@/design-system/utils/haptics";
 import { useTheme } from "@/design-system/utils/theme";
+import { radius } from "@/design-system/utils/radius";
 import { typography } from "@/design-system/utils/typography";
 import { getNativeButtonStyle } from "@/design-system/utils/native-button-styles";
 import { BannedUserError, InvalidCredentialsError, signIn } from "@/service/auth";
@@ -95,7 +96,7 @@ export default function LoginScreen() {
     return (
         <Screen headerShown={false} keyboardAware horizontalPadding={false} contentClassName="justify-start">
             <View className="relative grow">
-                <View className="gap-10 px-4 pb-40 pt-6">
+                <View className="gap-10 px-4 pb-40">
                     <View className="w-full items-start gap-5">
                         <Image source={goLogoImage} style={{ width: 64, height: 40 }} contentFit="contain" />
                         <View className="w-full gap-3">
@@ -164,7 +165,7 @@ export default function LoginScreen() {
                             colors={[colors.btnMainStart, colors.btnMainEnd]}
                             start={{ x: 0, y: 0.5 }}
                             end={{ x: 1, y: 0.5 }}
-                            style={{ borderRadius: 12, overflow: "hidden", opacity: isLoggingIn ? 0.5 : 1 }}
+                            style={{ borderRadius: radius.md, overflow: "hidden", opacity: isLoggingIn ? 0.5 : 1 }}
                         >
                             <Host
                                 matchContents={{ vertical: true }}

@@ -76,6 +76,7 @@ export function FormPasswordInput<TFieldValues extends FieldValues>({
                         paddingVertical: 12,
                         paddingHorizontal: 6,
                         fontSize: typography.body.fontSize,
+                        fontFamily: typography.body.fontFamily,
                         lineHeight: typography.body.lineHeight,
                         color: colors.foreground,
                     }}

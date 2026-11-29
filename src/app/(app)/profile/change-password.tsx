@@ -2,7 +2,6 @@ import { AppText } from "@/design-system/components/AppText";
 import { FormPasswordInput } from "@/components/ui/form";
 import { ActionButton, Screen, triggerSuccessHaptic } from "@/design-system";
 import { triggerNotificationHaptic } from "@/design-system/utils/haptics";
-import { typography } from "@/design-system/utils/typography";
 import { responseError } from "@/lib/api-response/api-response";
 import { showAppToast } from "@/design-system/components/AppToast";
 import { changePassword } from "@/service/auth";
@@ -145,12 +144,7 @@ function ChangePasswordScreen() {
                 <AppText variant="body">{t("changePassword.lostPasswordHelp")}</AppText>
 
                 <View className="flex-col gap-8">
-                    <AppText
-                        variant="body"
-                        textStyle={{ lineHeight: typography.h3.lineHeight, fontSize: typography.subtitle.fontSize }}
-                    >
-                        {t("changePassword.enterOldPassword")}
-                    </AppText>
+                    <AppText variant="subtitle">{t("changePassword.enterOldPassword")}</AppText>
 
                     <FormPasswordInput
                         control={form.control}
@@ -165,12 +159,7 @@ function ChangePasswordScreen() {
                 </View>
 
                 <View className="flex-col gap-8">
-                    <AppText
-                        variant="body"
-                        textStyle={{ lineHeight: typography.h3.lineHeight, fontSize: typography.subtitle.fontSize }}
-                    >
-                        {t("changePassword.enterNewPassword")}
-                    </AppText>
+                    <AppText variant="subtitle">{t("changePassword.enterNewPassword")}</AppText>
 
                     <View className="flex-col gap-6">
                         <FormPasswordInput

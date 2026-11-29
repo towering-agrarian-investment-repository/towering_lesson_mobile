@@ -31,7 +31,7 @@ export function ReservationDetailHeader({ title, reservationStatus, ticketType }
                             <>
                                 <View
                                     className={cn(
-                                        "h-7 w-7 shrink-0 items-center justify-center rounded-lg",
+                                        "h-7 w-7 shrink-0 items-center justify-center rounded-md",
                                         ticketTone.badgeClassName,
                                     )}
                                 >

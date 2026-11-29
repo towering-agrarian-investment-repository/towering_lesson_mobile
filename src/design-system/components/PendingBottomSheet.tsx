@@ -1,6 +1,7 @@
 import { BottomSheet, type BottomSheetProps } from "@expo/ui";
 import { interactiveDismissDisabled, presentationCornerRadius } from "@expo/ui/swift-ui/modifiers";
 import { useState } from "react";
+import { radius } from "../utils/radius";
 
 export type PendingBottomSheetProps = Pick<
     BottomSheetProps,
@@ -32,7 +33,11 @@ export function PendingBottomSheet({ dismissDisabled, modifiers, ...props }: Pen
             shouldDismissOnClickOutside={!dismissDisabled}
             modifiers={
                 process.env.EXPO_OS === "ios"
-                    ? [...(modifiers ?? []), presentationCornerRadius(24), interactiveDismissDisabled(dismissDisabled)]
+                    ? [
+                          ...(modifiers ?? []),
+                          presentationCornerRadius(radius.xl),
+                          interactiveDismissDisabled(dismissDisabled),
+                      ]
                     : modifiers
             }
         />

@@ -16,7 +16,7 @@ export function ProfileVersionFooter() {
     }
 
     return (
-        <View className="items-center gap-1 pt-4 pb-4">
+        <View className="items-center gap-1">
             <AppText variant="caption" color="mutedForeground" align="center">
                 {"v " + APP_VERSION}
             </AppText>

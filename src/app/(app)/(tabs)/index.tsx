@@ -96,7 +96,9 @@ export default function HomeScreen() {
                             disabled={isLocked}
                             onPress={() => {
                                 if (isLocked) return;
-                                void queryClient.prefetchInfiniteQuery(getMemberReservationsQueryOptions("all"));
+                                void queryClient.prefetchInfiniteQuery(
+                                    getMemberReservationsQueryOptions("all", "upcoming"),
+                                );
                                 runWithNavigationLock(() => router.push("/reservation"));
                             }}
                         />

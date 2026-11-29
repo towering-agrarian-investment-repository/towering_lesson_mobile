@@ -1,6 +1,10 @@
-import { ApiResponse, CursorPageResponse } from "@/lib/api-response/api-response";
+import { ApiResponse } from "@/lib/api-response/api-response";
 import { apiClient } from "@/lib/client/api-client";
-import { MemberReservationSummaryResponse } from "@/types/member-reservation";
+import {
+    MemberReservationPageResponse,
+    MemberReservationPeriod,
+    MemberReservationSummaryResponse,
+} from "@/types/member-reservation";
 
 export type MemberReservationType = "all" | "bay" | "private" | "group" | "program";
 
@@ -10,14 +14,15 @@ type MemberReservationHistoryParams = {
     limit?: number;
     from?: string;
     to?: string;
+    period?: MemberReservationPeriod;
 };
 
 export const MEMBER_RESERVATION_CURSOR_PAGE_SIZE = 20;
 
 export async function getMemberReservations(
-    { type, cursor, limit = MEMBER_RESERVATION_CURSOR_PAGE_SIZE, from, to }: MemberReservationHistoryParams,
+    { type, cursor, limit = MEMBER_RESERVATION_CURSOR_PAGE_SIZE, from, to, period }: MemberReservationHistoryParams,
     signal?: AbortSignal,
-): Promise<ApiResponse<CursorPageResponse<MemberReservationSummaryResponse>>> {
+): Promise<ApiResponse<MemberReservationPageResponse>> {
     const params = new URLSearchParams({
         type,
         limit: String(limit),
@@ -31,6 +36,9 @@ export async function getMemberReservations(
     }
     if (to) {
         params.set("to", to);
+    }
+    if (period) {
+        params.set("period", period);
     }
 
     return apiClient(`/member/reservations?${params.toString()}`, {

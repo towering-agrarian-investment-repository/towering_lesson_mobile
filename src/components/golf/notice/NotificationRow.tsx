@@ -1,7 +1,6 @@
 import { ActionButton, AnimatedPressable, cn, Skeleton } from "@/design-system";
 import { AppText } from "@/design-system/components/AppText";
 import { useTheme } from "@/design-system/utils/theme";
-import { typography } from "@/design-system/utils/typography";
 import type { NotificationResponse } from "@/service/shared/notification-service";
 import { formatRelativeTime } from "@/utils/relative-time";
 import Bell from "lucide-react-native/icons/bell";
@@ -9,16 +8,16 @@ import BellOff from "lucide-react-native/icons/bell-off";
 import X from "lucide-react-native/icons/x";
 import { memo, useCallback, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, View } from "react-native";
+import { ActivityIndicator, ScrollView, View } from "react-native";
 import Swipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 
 export function NotificationSeparator() {
     return <View className="h-px bg-border" />;
 }
 
-export function NotificationSectionHeader({ label }: { label: string }) {
+export function NotificationSectionHeader({ label, isFirst }: { label: string; isFirst: boolean }) {
     return (
-        <View accessibilityRole="header" className="bg-background pb-2 pt-3">
+        <View accessibilityRole="header" className={cn("bg-background pb-2", !isFirst && "pt-3")}>
             <AppText variant="subtext" color="mutedForeground" textStyle={{ fontWeight: "600" }}>
                 {label}
             </AppText>
@@ -26,65 +25,77 @@ export function NotificationSectionHeader({ label }: { label: string }) {
     );
 }
 
+export function NotificationPermissionBanner({
+    onOpenSettings,
+    onDismiss,
+}: {
+    onOpenSettings: () => void;
+    onDismiss: () => void;
+}) {
+    const { colors: uiColors } = useTheme();
+    const { t } = useTranslation();
+    const message = t("reminder.notificationsDenied");
+
+    return (
+        <View accessibilityRole="alert" className="mb-3 gap-2.5 rounded-xl border border-warning/30 bg-warning/10 p-3">
+            <View className="flex-row items-start gap-2">
+                <View className="mt-0.5">
+                    <BellOff size={16} color={uiColors.warning} strokeWidth={2} />
+                </View>
+                <AppText variant="subtext" color="warningText" style={{ flex: 1, minWidth: 0 }}>
+                    {message}
+                </AppText>
+                <AnimatedPressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t("common.closeTitle", {
+                        title: message,
+                    })}
+                    className="-mr-1 -mt-0.5 min-h-6 min-w-6 items-center justify-center"
+                    hitSlop={8}
+                    onPress={onDismiss}
+                >
+                    <X size={16} color={uiColors.mutedForeground} strokeWidth={2} />
+                </AnimatedPressable>
+            </View>
+            <AnimatedPressable
+                accessibilityRole="button"
+                className="self-start rounded-md bg-warning/20 px-3 py-1.5"
+                hitSlop={8}
+                onPress={onOpenSettings}
+            >
+                <AppText variant="badge" color="warningText">
+                    {t("common.openSettings")}
+                </AppText>
+            </AnimatedPressable>
+        </View>
+    );
+}
+
 export function NoticeListHeader({
-    count,
     isUpdating,
     showPermissionBanner,
     onOpenSettings,
     onDismissPermissionBanner,
 }: {
-    count: string | number;
     isUpdating: boolean;
     showPermissionBanner: boolean;
     onOpenSettings: () => void;
     onDismissPermissionBanner: () => void;
 }) {
-    const { colors: uiColors } = useTheme();
     const { t } = useTranslation();
 
-    return (
-        <View className="pb-3">
-            {showPermissionBanner ? (
-                <View className="mb-3 gap-2 rounded-xl border border-warning/30 bg-warning/10 p-3">
-                    <View className="flex-row items-start gap-2">
-                        <BellOff size={16} color={uiColors.warning} strokeWidth={2} />
-                        <AppText variant="subtext" color="warning" style={{ flex: 1, minWidth: 0 }}>
-                            {t("profile.notificationsDenied")}
-                        </AppText>
-                        <AnimatedPressable
-                            accessibilityRole="button"
-                            accessibilityLabel={t("common.closeTitle", {
-                                title: t("profile.notificationsDenied"),
-                            })}
-                            className="min-h-6 min-w-6 items-center justify-center"
-                            hitSlop={8}
-                            onPress={onDismissPermissionBanner}
-                        >
-                            <X size={16} color={uiColors.mutedForeground} strokeWidth={2} />
-                        </AnimatedPressable>
-                    </View>
-                    <AnimatedPressable
-                        accessibilityRole="button"
-                        className="self-start rounded-md bg-warning/20 px-3 py-1.5"
-                        onPress={onOpenSettings}
-                    >
-                        <AppText variant="badge" color="warning">
-                            {t("common.openSettings")}
-                        </AppText>
-                    </AnimatedPressable>
-                </View>
-            ) : null}
-            <View className="flex-row items-center justify-between">
-                <AppText variant="subtext" wrap={false} textStyle={{ color: uiColors.mutedForeground }}>
-                    {t("notice.notificationsCount", { count })}
-                </AppText>
+    if (!showPermissionBanner && !isUpdating) return null;
 
-                {isUpdating ? (
-                    <AppText variant="subtext" wrap={false} textStyle={{ color: uiColors.mutedForeground }}>
-                        {t("notice.updating")}
-                    </AppText>
-                ) : null}
-            </View>
+    return (
+        <View className={isUpdating ? "pb-3" : undefined}>
+            {showPermissionBanner ? (
+                <NotificationPermissionBanner onOpenSettings={onOpenSettings} onDismiss={onDismissPermissionBanner} />
+            ) : null}
+            {isUpdating ? (
+                <AppText variant="subtext" color="mutedForeground" align="right">
+                    {t("notice.updating")}
+                </AppText>
+            ) : null}
         </View>
     );
 }
@@ -177,10 +188,7 @@ function NotificationRow({
                             <AppText
                                 variant="label"
                                 className={item.isRead ? "text-foreground/75" : "text-foreground"}
-                                textStyle={{
-                                    fontWeight: "600" as const,
-                                    lineHeight: typography.subtext.lineHeight,
-                                }}
+                                textStyle={{ fontWeight: "600" }}
                             >
                                 {item.title}
                             </AppText>
@@ -188,9 +196,6 @@ function NotificationRow({
                             <AppText
                                 variant="subtext"
                                 className={item.isRead ? "text-foreground/70" : "text-foreground/85"}
-                                textStyle={{
-                                    lineHeight: typography.body.lineHeight,
-                                }}
                             >
                                 {item.message}
                             </AppText>
@@ -239,7 +244,7 @@ export function NotificationListSkeleton() {
             showsVerticalScrollIndicator={false}
             scrollEnabled={false}
         >
-            <View className="pt-2">
+            <View>
                 {Array.from({ length: 6 }, (_, index) => (
                     <View key={index} className={index < 5 ? "border-b border-border" : undefined}>
                         <NotificationRowSkeleton />
@@ -252,11 +257,12 @@ export function NotificationListSkeleton() {
 
 export function NoticeListFooter({ onRetry }: { onRetry?: () => void }) {
     const { t } = useTranslation();
+    const { colors } = useTheme();
 
     if (!onRetry) {
         return (
-            <View className="py-2">
-                <NotificationRowSkeleton />
+            <View className="py-3">
+                <ActivityIndicator color={colors.primary} accessibilityLabel={t("common.loading")} />
             </View>
         );
     }
@@ -264,9 +270,7 @@ export function NoticeListFooter({ onRetry }: { onRetry?: () => void }) {
     return (
         <View className="items-center gap-3 py-5">
             <AppText variant="subtext" color="mutedForeground" align="center">
-                {t("notice.failedMoreTitle", {
-                    defaultValue: "Couldn't load more notifications",
-                })}
+                {t("notice.failedMoreTitle")}
             </AppText>
             <ActionButton label={t("common.refreshTryAgain")} appearance="outlined" onPress={onRetry} />
         </View>

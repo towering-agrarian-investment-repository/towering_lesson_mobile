@@ -506,6 +506,7 @@ export default function HomeworkDetailScreen() {
             <Screen
                 keyboardAware
                 scroll={false}
+                bottomPadding={0}
                 horizontalPadding={false}
                 contentClassName="min-h-0"
                 footer={

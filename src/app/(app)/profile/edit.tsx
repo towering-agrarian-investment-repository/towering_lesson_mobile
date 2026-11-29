@@ -12,7 +12,6 @@ import {
     triggerSuccessHaptic,
 } from "@/design-system";
 import { useTheme } from "@/design-system/utils/theme";
-import { typography } from "@/design-system/utils/typography";
 import { usePullToRefresh } from "@/lib/hook/usePullToRefresh";
 import { useRemoveMemberProfileImage, useUpdateMemberProfileImage } from "@/lib/hook/useUploadFile";
 import { useGetMemberProfile, useUpdateMemberProfile } from "@/lib/hook/useUser";
@@ -318,7 +317,7 @@ export default function EditProfileScreen() {
     if (isLoading) {
         return (
             <Screen contentClassName="gap-6">
-                <View className="items-center gap-3 py-2">
+                <View className="items-center gap-3">
                     <Skeleton className="h-28 w-28 rounded-full" />
                     <Skeleton className="h-4 w-32 rounded-md" />
                 </View>
@@ -547,16 +546,7 @@ export default function EditProfileScreen() {
                     </AnimatedPressable>
 
                     <View className="gap-5">
-                        <AppText
-                            variant="body"
-                            textStyle={{
-                                lineHeight: typography.h3.lineHeight,
-                                fontSize: typography.subtitle.fontSize,
-                                fontWeight: "600" as const,
-                            }}
-                        >
-                            {t("profile.basicInformation")}
-                        </AppText>
+                        <AppText variant="subtitle">{t("profile.basicInformation")}</AppText>
 
                         <FormTextInput
                             control={form.control}

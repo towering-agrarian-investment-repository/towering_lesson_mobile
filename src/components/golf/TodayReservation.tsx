@@ -1,15 +1,34 @@
 import { CompactEmptyState } from "@/design-system";
-import { useTodayMemberReservations } from "@/lib/hook/useReservation";
-import { useIsFocused } from "expo-router";
+import { getMemberReservationDetailQueryOptions, useTodayMemberReservations } from "@/lib/hook/useReservation";
+import { useNavigationLock } from "@/lib/hook/useNavigationLock";
+import type { MemberReservationSummaryResponse } from "@/types/member-reservation";
+import { useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "expo-router";
+import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
-import { ReservationCardSkeleton } from "./ReservationCard";
+import ReservationRow, { ReservationRowSkeleton } from "./ReservationRow";
 import TitleSectionWithBadge from "./TitleSectionWithBadge";
-import TodayReservationCard from "./TodayReservationCard";
 
 function TodayReservation() {
     const { t } = useTranslation();
-    const isFocused = useIsFocused();
+    const queryClient = useQueryClient();
+    const router = useRouter();
+    const { isLocked, runWithNavigationLock } = useNavigationLock();
+    const handleReservationPress = useCallback(
+        (reservation: MemberReservationSummaryResponse) => {
+            void queryClient.prefetchQuery(
+                getMemberReservationDetailQueryOptions(reservation.id, reservation.reservationType),
+            );
+            runWithNavigationLock(() => {
+                router.push({
+                    pathname: "/reservation/[id]",
+                    params: { id: String(reservation.id), type: reservation.reservationType },
+                });
+            });
+        },
+        [queryClient, router, runWithNavigationLock],
+    );
 
     const {
         data,
@@ -28,9 +47,9 @@ function TodayReservation() {
             <TitleSectionWithBadge label={t("reservations.todayTitle")} length={todayReservations.length} />
 
             {showInitialLoading ? (
-                <View className="gap-3">
-                    <ReservationCardSkeleton />
-                    <ReservationCardSkeleton />
+                <View>
+                    <ReservationRowSkeleton />
+                    <ReservationRowSkeleton />
                 </View>
             ) : showLoadError ? (
                 <View className="min-h-40 items-center justify-center">
@@ -49,12 +68,15 @@ function TodayReservation() {
                     <CompactEmptyState title={t("reservations.empty")} />
                 </View>
             ) : (
-                <View className="gap-3">
+                <View>
                     {todayReservations.map((reservation) => (
-                        <TodayReservationCard
+                        <ReservationRow
                             key={`${reservation.reservationType}:${reservation.id}`}
                             reservation={reservation}
-                            animate={isFocused}
+                            showDate={false}
+                            showWeekday={false}
+                            disabled={isLocked}
+                            onPress={handleReservationPress}
                         />
                     ))}
                 </View>

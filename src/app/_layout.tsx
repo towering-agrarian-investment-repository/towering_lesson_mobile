@@ -14,6 +14,7 @@ import { ALLOWED_APP_ROLE, type AuthSession } from "@/service/auth";
 import * as Sentry from "@sentry/react-native";
 import { onlineManager } from "@tanstack/react-query";
 import * as Network from "expo-network";
+import { useFonts } from "expo-font";
 import {
     DarkTheme,
     DefaultTheme,
@@ -33,6 +34,12 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import "../global.css";
 
 const blueOverrides = {};
+const APP_FONTS = {
+    "Inter-Regular": require("../../assets/fonts/Inter-Regular.ttf"),
+    "Inter-Medium": require("../../assets/fonts/Inter-Medium.ttf"),
+    "Inter-SemiBold": require("../../assets/fonts/Inter-SemiBold.ttf"),
+    "Inter-Bold": require("../../assets/fonts/Inter-Bold.ttf"),
+};
 
 Sentry.init({
     dsn: env.sentryDsn,
@@ -168,6 +175,11 @@ function ThemedRoot({
     const { colors, resolvedScheme, isReady: isThemeReady, primaryColorPreference } = useTheme();
     const { isReady: isWelcomeReady, hasCompletedWelcome } = useWelcome();
     const [isLanguageReady, setIsLanguageReady] = useState(isI18nReady);
+    const [areFontsLoaded, fontError] = useFonts(APP_FONTS);
+
+    useEffect(() => {
+        if (fontError) Sentry.captureException(fontError);
+    }, [fontError]);
 
     useEffect(() => {
         if (isLanguageReady) {
@@ -186,7 +198,8 @@ function ThemedRoot({
         };
     }, [isLanguageReady]);
 
-    const isAppReady = isThemeReady && isWelcomeReady && isLanguageReady && !isAuthPending;
+    const isAppReady =
+        isThemeReady && isWelcomeReady && isLanguageReady && (areFontsLoaded || Boolean(fontError)) && !isAuthPending;
 
     useEffect(() => {
         if (isAppReady) {

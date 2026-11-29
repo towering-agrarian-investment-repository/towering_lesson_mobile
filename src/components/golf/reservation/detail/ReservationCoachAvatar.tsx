@@ -1,5 +1,5 @@
 import { AppText } from "@/design-system/components/AppText";
-import { typography } from "@/design-system/utils/typography";
+import { radius } from "@/design-system/utils/radius";
 import { Image } from "expo-image";
 import { View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
@@ -21,7 +21,7 @@ export function ReservationCoachAvatar({ name, imageUrl }: ReservationCoachAvata
                 style={{
                     width: 32,
                     height: 32,
-                    borderRadius: 999,
+                    borderRadius: radius.full,
                 }}
                 contentFit="cover"
                 transition={reducedMotion ? 0 : 150}
@@ -31,16 +31,7 @@ export function ReservationCoachAvatar({ name, imageUrl }: ReservationCoachAvata
 
     return (
         <View className="h-8 w-8 items-center justify-center rounded-full bg-muted">
-            <AppText
-                variant="body"
-                color="foreground"
-                wrap={false}
-                textStyle={{
-                    lineHeight: typography.caption.lineHeight,
-                    fontSize: typography.caption.fontSize,
-                    fontWeight: "700" as const,
-                }}
-            >
+            <AppText variant="badge" color="foreground" wrap={false} textStyle={{ fontWeight: "700" }}>
                 {name?.charAt(0).toUpperCase() || "?"}
             </AppText>
         </View>

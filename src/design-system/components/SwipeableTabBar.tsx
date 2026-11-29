@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
 import { Animated, View } from "react-native";
-import type { NavigationState, SceneRendererProps } from "react-native-tab-view";
+import { TabBar, type NavigationState, type SceneRendererProps } from "react-native-tab-view";
 import { cn } from "../utils/cn";
-import { typography } from "../utils/typography";
+import { radius } from "../utils/radius";
+import { useTheme } from "../utils/theme";
 import { AnimatedPressable } from "./AnimatedPressable";
 import { AppText } from "./AppText";
 
@@ -15,6 +16,7 @@ export type SwipeableTabRoute = {
 type SwipeableTabBarProps<TRoute extends SwipeableTabRoute> = SceneRendererProps & {
     navigationState: NavigationState<TRoute>;
     onTabPress: (index: number) => void;
+    variant?: "pill" | "underline";
 };
 
 const TAB_GAP = 4;
@@ -23,7 +25,10 @@ export function SwipeableTabBar<TRoute extends SwipeableTabRoute>({
     position,
     navigationState,
     onTabPress,
+    variant = "pill",
+    ...sceneProps
 }: SwipeableTabBarProps<TRoute>) {
+    const { colors } = useTheme();
     const [trackWidth, setTrackWidth] = useState(0);
     const { routes, index: activeIndex } = navigationState;
     const count = routes.length;
@@ -57,11 +62,55 @@ export function SwipeableTabBar<TRoute extends SwipeableTabRoute>({
         [count, position],
     );
 
+    if (variant === "underline") {
+        return (
+            <TabBar
+                {...sceneProps}
+                position={position}
+                navigationState={navigationState}
+                scrollEnabled
+                gap={24}
+                tabStyle={{ width: "auto", minWidth: 48, minHeight: 48, paddingHorizontal: 0 }}
+                indicatorStyle={{ backgroundColor: colors.primary, height: 1 }}
+                style={{
+                    backgroundColor: colors.background,
+                    borderBottomWidth: 1,
+                    borderBottomColor: colors.border,
+                    elevation: 0,
+                    shadowOpacity: 0,
+                    boxShadow: "none",
+                }}
+                options={Object.fromEntries(
+                    routes.map((route) => [
+                        route.key,
+                        {
+                            accessibilityLabel: route.accessibilityLabel ?? route.title,
+                            label: ({ focused }: { focused: boolean }) => (
+                                <AppText
+                                    variant="label"
+                                    color={focused ? "foreground" : "mutedForeground"}
+                                    textStyle={{ fontWeight: "600" }}
+                                >
+                                    {route.title}
+                                </AppText>
+                            ),
+                        },
+                    ]),
+                )}
+                onTabPress={(event) => {
+                    event.preventDefault();
+                    onTabPress(routes.findIndex((route) => route.key === event.route.key));
+                }}
+            />
+        );
+    }
+
     return (
-        <View className="rounded-2xl bg-surface p-1">
+        <View className="rounded-2xl bg-surface" style={{ padding: radius.lg - radius.md }}>
             <View
                 accessibilityRole="tablist"
-                className="relative flex-row gap-1"
+                className="relative flex-row"
+                style={{ gap: TAB_GAP }}
                 onLayout={({ nativeEvent }) => setTrackWidth(nativeEvent.layout.width)}
             >
                 {hasMeasured ? (
@@ -93,17 +142,13 @@ export function SwipeableTabBar<TRoute extends SwipeableTabRoute>({
                             onPress={() => onTabPress(tabIndex)}
                         >
                             <AppText
-                                variant="caption"
+                                variant="badge"
                                 color={isSelected && !hasMeasured ? "primaryForeground" : "mutedForeground"}
                                 align="center"
                                 wrap={false}
                                 numberOfLines={1}
                                 maxFontSizeMultiplier={1.35}
-                                textStyle={{
-                                    lineHeight: typography.caption.lineHeight,
-                                    fontSize: typography.caption.fontSize,
-                                    fontWeight: "600",
-                                }}
+                                textStyle={{ fontWeight: "600" }}
                             >
                                 {route.title}
                             </AppText>
@@ -114,17 +159,13 @@ export function SwipeableTabBar<TRoute extends SwipeableTabRoute>({
                                     style={{ opacity: activeOpacity }}
                                 >
                                     <AppText
-                                        variant="caption"
+                                        variant="badge"
                                         color="primaryForeground"
                                         align="center"
                                         wrap={false}
                                         numberOfLines={1}
                                         maxFontSizeMultiplier={1.35}
-                                        textStyle={{
-                                            lineHeight: typography.caption.lineHeight,
-                                            fontSize: typography.caption.fontSize,
-                                            fontWeight: "600",
-                                        }}
+                                        textStyle={{ fontWeight: "600" }}
                                     >
                                         {route.title}
                                     </AppText>

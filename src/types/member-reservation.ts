@@ -1,6 +1,14 @@
 import type { TicketType } from "./member.type";
+import type { CursorPageResponse } from "@/lib/api-response/api-response";
 
 export type MemberReservationDomain = "lesson" | "bay";
+export type MemberReservationPeriod = "all" | "upcoming" | "past";
+export type MemberReservationCounts = Record<Exclude<MemberReservationPeriod, "all">, number> & {
+    all?: number;
+};
+export type MemberReservationPageResponse = CursorPageResponse<MemberReservationSummaryResponse> & {
+    counts?: MemberReservationCounts;
+};
 
 export type MemberReservationSummaryResponse = {
     reservationType: MemberReservationDomain;

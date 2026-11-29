@@ -1,17 +1,7 @@
 import { usePullToRefresh } from "@/lib/hook/usePullToRefresh";
 import { AppText } from "@/design-system/components/AppText";
-import {
-    ActionButton,
-    AnimatedPressable,
-    cn,
-    EmptyState,
-    ErrorState,
-    ListRow,
-    Screen,
-    Skeleton,
-} from "@/design-system";
+import { ActionButton, AnimatedPressable, EmptyState, ErrorState, ListRow, Screen, Skeleton } from "@/design-system";
 import { useTheme } from "@/design-system/utils/theme";
-import { typography } from "@/design-system/utils/typography";
 import { useMemberLessonLogById } from "@/lib/hook/useLessonLog";
 import { useNavigationLock } from "@/lib/hook/useNavigationLock";
 import { getMemberReservationDetailQueryOptions } from "@/lib/hook/useReservation";
@@ -30,8 +20,6 @@ import { RefreshControl, View } from "react-native";
 type LessonLogParams = {
     id: string;
 };
-
-const VIDEO_BACKGROUND_COLOR = "#000";
 
 function LessonVideo({ videoUrl }: { videoUrl: string }) {
     const [playRequested, setPlayRequested] = useState(false);
@@ -53,7 +41,7 @@ function LessonVideo({ videoUrl }: { videoUrl: string }) {
             <AnimatedPressable
                 accessibilityRole="button"
                 accessibilityLabel={t("common.playVideo")}
-                className="h-60 items-center justify-center overflow-hidden rounded-[22px] border border-border bg-media-background"
+                className="aspect-video items-center justify-center overflow-hidden rounded-2xl bg-media-background"
                 onPress={() => setPlayRequested(true)}
             >
                 <View className="h-14 w-14 items-center justify-center rounded-full bg-scrim-control">
@@ -82,6 +70,7 @@ function LessonVideoPlayer({
     onDeactivate: (position: number) => void;
 }) {
     const { t } = useTranslation();
+    const { colors } = useTheme();
     const player = useVideoPlayer(videoUrl, (videoPlayer) => {
         videoPlayer.loop = false;
         const initialPosition = getInitialPosition();
@@ -112,10 +101,8 @@ function LessonVideoPlayer({
         status: player.status,
     });
 
-    const videoError = status === "error";
-
     return (
-        <View className="overflow-hidden rounded-[22px]">
+        <View className="overflow-hidden rounded-2xl bg-surface">
             <VideoView
                 player={player}
                 nativeControls
@@ -123,14 +110,14 @@ function LessonVideoPlayer({
                 contentFit="contain"
                 style={{
                     width: "100%",
-                    height: 240,
-                    backgroundColor: VIDEO_BACKGROUND_COLOR,
+                    aspectRatio: 16 / 9,
+                    backgroundColor: colors.mediaBackground,
                 }}
             />
 
-            {videoError ? (
+            {status === "error" ? (
                 <View className="px-4 py-3">
-                    <AppText variant="caption" color="danger" textStyle={{ lineHeight: typography.subtext.lineHeight }}>
+                    <AppText variant="subtext" color="danger">
                         {t("lessonLog.videoLoadFailed")}
                     </AppText>
                 </View>
@@ -138,6 +125,7 @@ function LessonVideoPlayer({
         </View>
     );
 }
+
 function LessonLogDetailsScreen() {
     const { colors } = useTheme();
     const { t } = useTranslation();
@@ -158,15 +146,13 @@ function LessonLogDetailsScreen() {
     if (isLoading) {
         return (
             <Screen contentClassName="gap-6">
-                <View className="flex-col gap-4">
-                    <Skeleton className="h-8 w-2/3 rounded-xl" />
-                    <Skeleton className="h-5 w-1/3 rounded-full" />
+                <View className="gap-2">
+                    <Skeleton className="h-6 w-2/3 rounded-md" />
+                    <Skeleton className="h-4 w-1/2 rounded-md" />
                 </View>
-                <View className="flex-col gap-4">
-                    {Array.from({ length: 3 }, (_, index) => (
-                        <Skeleton key={index} className="h-20 w-full rounded-xl" />
-                    ))}
-                </View>
+                <Skeleton className="aspect-video w-full rounded-2xl" />
+                <Skeleton className="h-24 w-full rounded-2xl" />
+                <Skeleton className="h-28 w-full rounded-2xl" />
             </Screen>
         );
     }
@@ -201,7 +187,8 @@ function LessonLogDetailsScreen() {
 
     const canReview = lessonLog.status !== "APPROVED";
     const hasSubmittedReview = Boolean(lessonLog.comment?.trim()) || (lessonLog.ratings ?? 0) > 0;
-    const reviewStateLabel = hasSubmittedReview ? t("lessonLog.commentSubmitted") : t("lessonLog.leaveReview");
+    const reservationName = lessonLog.reservation?.name?.trim();
+    const coachName = lessonLog.coachName?.trim() || t("lessonLog.coachFallback");
 
     return (
         <Screen
@@ -211,7 +198,6 @@ function LessonLogDetailsScreen() {
                 canReview ? (
                     <ActionButton
                         label={hasSubmittedReview ? t("lessonLog.editReview") : t("lessonLog.leaveReview")}
-                        accessibilityLabel={t("lessonLog.leaveCommentAccessibility")}
                         disabled={isLocked}
                         haptic="selection"
                         onPress={() => {
@@ -228,38 +214,36 @@ function LessonLogDetailsScreen() {
                 ) : null
             }
         >
-            <View className="gap-2">
-                <AppText variant="h2">{lessonLog.coachName ?? t("lessonLog.coachFallback")}</AppText>
+            <View className="gap-1">
+                <AppText variant="h3">{reservationName || coachName}</AppText>
                 <AppText variant="subtext" color="mutedForeground">
-                    {formatDateForDisplay(lessonLog.lessonDate)}
+                    {[reservationName ? coachName : null, formatDateForDisplay(lessonLog.lessonDate)]
+                        .filter(Boolean)
+                        .join(" · ")}
                 </AppText>
             </View>
 
-            <View className="h-px bg-border" />
-
-            {videoUrl ? (
-                <>
-                    <View className="gap-3">
-                        <AppText variant="label">{t("lessonLog.videoLabel")}</AppText>
-                        <LessonVideo key={videoUrl} videoUrl={videoUrl} />
-                    </View>
-
-                    <View className="h-px bg-border" />
-                </>
-            ) : null}
+            {videoUrl ? <LessonVideo key={videoUrl} videoUrl={videoUrl} /> : null}
 
             <View className="gap-3">
-                <AppText variant="label">{t("lessonLog.proCommentLabel")}</AppText>
-                <AppText variant="body" textStyle={{ lineHeight: typography.h3.lineHeight }}>
+                <AppText variant="subtitle">{t("lessonLog.proCommentLabel")}</AppText>
+                <AppText variant="body" color={lessonLog.body?.trim() ? "foreground" : "mutedForeground"} selectable>
                     {lessonLog.body?.trim() || t("lessonLog.noProComment")}
                 </AppText>
             </View>
 
-            <View className="gap-3">
-                <AppText variant="label">{t("lessonLog.yourReviewLabel")}</AppText>
+            <View className="gap-3 rounded-2xl bg-surface p-4">
+                <View className="flex-row flex-wrap items-center justify-between gap-2">
+                    <AppText variant="subtitle">{t("lessonLog.yourReviewLabel")}</AppText>
+                    {hasSubmittedReview ? (
+                        <AppText variant="caption" color="success">
+                            {t("lessonLog.commentSubmitted")}
+                        </AppText>
+                    ) : null}
+                </View>
 
-                {lessonLog.ratings ? (
-                    <View className="flex-row items-center gap-2">
+                {(lessonLog.ratings ?? 0) > 0 ? (
+                    <View className="flex-row flex-wrap items-center gap-2">
                         {Array.from({ length: 5 }, (_, index) => (
                             <Star
                                 key={index}
@@ -269,99 +253,76 @@ function LessonLogDetailsScreen() {
                                 strokeWidth={1.8}
                             />
                         ))}
-                        <AppText variant="subtext" color="mutedForeground" wrap={false}>
-                            {String(lessonLog.ratings ?? "") + "/5"}
+                        <AppText variant="subtext" color="mutedForeground" tabular>
+                            {`${lessonLog.ratings}/5`}
                         </AppText>
                     </View>
                 ) : null}
 
                 {lessonLog.comment?.trim() ? (
-                    <AppText variant="body" textStyle={{ lineHeight: typography.h3.lineHeight }}>
+                    <AppText variant="body" selectable>
                         {lessonLog.comment}
                     </AppText>
                 ) : (
-                    <AppText
-                        variant="body"
-                        color="mutedForeground"
-                        textStyle={{ lineHeight: typography.body.lineHeight }}
-                    >
+                    <AppText variant="body" color="mutedForeground">
                         {hasSubmittedReview
                             ? t("lessonLog.reviewSubmittedMessage")
                             : canReview
                               ? t("lessonLog.canLeaveReviewMessage")
-                              : t("lessonLog.reviewSubmittedMessage")}
+                              : t("lessonLog.reviewPeriodEndedMessage")}
                     </AppText>
                 )}
-
-                <View
-                    className={cn(
-                        "self-start rounded-md px-2.5 py-1",
-                        hasSubmittedReview ? "bg-success/10" : "bg-warning/10",
-                    )}
-                >
-                    <AppText
-                        variant="badge"
-                        wrap={false}
-                        color={hasSubmittedReview ? "success" : "warning"}
-                        textStyle={{ fontWeight: "600" }}
-                    >
-                        {reviewStateLabel}
-                    </AppText>
-                </View>
             </View>
 
             {lessonLog.reservation?.id ? (
-                <>
-                    <View className="h-px bg-border" />
+                <View className="gap-2">
+                    <AppText variant="subtitle">{t("lessonLog.relatedReservationLabel")}</AppText>
 
-                    <View className="gap-3">
-                        <AppText variant="label">{t("lessonLog.relatedReservationLabel")}</AppText>
+                    <ListRow
+                        className="rounded-none border-0 bg-transparent px-0 py-3"
+                        leading={
+                            <View className="h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
+                                <CalendarDays size={19} color={colors.primary} strokeWidth={2.2} />
+                            </View>
+                        }
+                        title={
+                            lessonLog.reservation.name?.trim() ||
+                            t("reservations.reservationFallbackWithId", { id: lessonLog.reservation.id })
+                        }
+                        subtitle={t("lessonLog.viewReservationDetails")}
+                        disabled={isLocked}
+                        onPressIn={() => {
+                            void queryClient.prefetchQuery(
+                                getMemberReservationDetailQueryOptions(lessonLog.reservation!.id, "lesson"),
+                            );
+                        }}
+                        onPress={() => {
+                            const targetId = String(lessonLog.reservation!.id);
+                            runWithNavigationLock(() => {
+                                const routes = navigation.getState()?.routes ?? [];
+                                const previousRoute = routes.length >= 2 ? routes[routes.length - 2] : undefined;
+                                const previousParams = previousRoute?.params as
+                                    { id?: string | number; type?: string } | undefined;
+                                if (
+                                    previousRoute?.name === "reservation/[id]" &&
+                                    String(previousParams?.id) === targetId &&
+                                    (!previousParams?.type || previousParams.type === "lesson")
+                                ) {
+                                    router.back();
+                                    return;
+                                }
 
-                        <ListRow
-                            leading={
-                                <View className="h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
-                                    <CalendarDays size={19} color={colors.primary} strokeWidth={2.2} />
-                                </View>
-                            }
-                            title={
-                                lessonLog.reservation.name?.trim() ||
-                                t("reservations.reservationFallbackWithId", { id: lessonLog.reservation.id })
-                            }
-                            subtitle={t("lessonLog.viewReservationDetails")}
-                            disabled={isLocked}
-                            onPressIn={() => {
-                                void queryClient.prefetchQuery(
-                                    getMemberReservationDetailQueryOptions(lessonLog.reservation!.id, "lesson"),
-                                );
-                            }}
-                            onPress={() => {
-                                const targetId = String(lessonLog.reservation!.id);
-                                runWithNavigationLock(() => {
-                                    const routes = navigation.getState()?.routes ?? [];
-                                    const previousRoute = routes.length >= 2 ? routes[routes.length - 2] : undefined;
-                                    const previousParams = previousRoute?.params as
-                                        { id?: string | number; type?: string } | undefined;
-                                    if (
-                                        previousRoute?.name === "reservation/[id]" &&
-                                        String(previousParams?.id) === targetId &&
-                                        (!previousParams?.type || previousParams.type === "lesson")
-                                    ) {
-                                        router.back();
-                                        return;
-                                    }
-
-                                    router.push({
-                                        pathname: "/reservation/[id]",
-                                        params: {
-                                            id: targetId,
-                                            type: "lesson",
-                                        },
-                                    });
+                                router.push({
+                                    pathname: "/reservation/[id]",
+                                    params: {
+                                        id: targetId,
+                                        type: "lesson",
+                                    },
                                 });
-                            }}
-                        />
-                    </View>
-                </>
+                            });
+                        }}
+                    />
+                </View>
             ) : null}
         </Screen>
     );

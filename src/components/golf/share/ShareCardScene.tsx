@@ -7,6 +7,8 @@ import { useTranslation } from "react-i18next";
 import { useCallback, type ComponentProps, type ElementRef, type Ref } from "react";
 import { View } from "react-native";
 
+const PREVIEW_BORDER_WIDTH = 1;
+
 type ShareCardProps = Pick<ComponentProps<typeof MonthlyGolfShareCard>, "memberName" | "memberImage">;
 
 type ShareCardSceneProps = {
@@ -55,14 +57,15 @@ export function ShareCardScene({
 
     return (
         <View
-            className="w-full items-center justify-center overflow-hidden rounded-3xl bg-surface px-4 py-5"
+            className="w-full items-center justify-center overflow-hidden rounded-2xl bg-surface px-4 py-5"
             style={{ height: stageHeight }}
         >
             {showCard ? (
                 <View
-                    className="overflow-hidden border border-border/70"
+                    className="overflow-hidden border-border/70"
                     style={{
-                        borderRadius: (SHARE_CARD_CORNER_RADIUS * cardWidth) / SHARE_CARD_WIDTH,
+                        borderWidth: PREVIEW_BORDER_WIDTH,
+                        borderRadius: (SHARE_CARD_CORNER_RADIUS * cardWidth) / SHARE_CARD_WIDTH + PREVIEW_BORDER_WIDTH,
                     }}
                 >
                     {period === "month" ? (

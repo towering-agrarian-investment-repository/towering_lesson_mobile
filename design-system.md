@@ -49,32 +49,58 @@ The palette uses the original brand values. Helper roles (`primaryText`, `textTe
 Rules:
 
 - The palette keeps the original brand appearance; do not silently darken or shift the brand to chase contrast.
-- Use `primaryText` for accent-colored text and icons on card/background surfaces. `primary` is for fills.
+- Use palette `primaryText` for accent-colored native text and icons on card/background surfaces. `AppText` exposes the semantic `color="primary"` prop for accent text. Use `primary` for fills.
 - Use `mediaForeground` on black video/image overlays; never use `primaryForeground` there.
 - The green primary preference swaps `primary`, `primaryForeground`, and `primaryText` in both `theme.ts` and the runtime CSS override in `src/app/_layout.tsx`.
 
 ## Typography
 
-`src/design-system/utils/typography.ts` defines integer native point sizes with a 12pt floor. Weights stay within 400/600/700. Korean line-heights are 1.4x–1.5x.
+`src/design-system/utils/typography.ts` defines integer native point sizes with a 12pt floor. Inter is the primary Latin face; Khmer, Korean, Chinese, and Japanese glyphs fall back to the platform font. Weights stay within 400/500/600/700. Text roles use at least 1.4x line-heights for multilingual ascenders and descenders; the numeric `balance` token stays tighter.
 
-| Role       | Size / line | Weight | Use                |
-| ---------- | ----------- | ------ | ------------------ |
-| `h1`       | 26 / 34     | 700    | Screen title       |
-| `h2`       | 21 / 28     | 700    | Section title      |
-| `h3`       | 17 / 24     | 600    | Card title         |
-| `subtitle` | 16 / 23     | 600    | Supporting heading |
-| `body`     | 15 / 22     | 400    | Body copy          |
-| `label`    | 15 / 22     | 600    | Labels, buttons    |
-| `subtext`  | 13 / 19     | 400    | Secondary copy     |
-| `caption`  | 12 / 17     | 400    | Metadata           |
-| `badge`    | 12 / 16     | 600    | Pills and badges   |
+| Role       | Size / line | Weight | Use                     |
+| ---------- | ----------- | ------ | ----------------------- |
+| `balance`  | 40 / 48     | 700    | Large numeric balances  |
+| `h1`       | 22 / 32     | 600    | Screen title            |
+| `h2`       | 20 / 28     | 600    | Section title           |
+| `h3`       | 17 / 25     | 600    | Card title              |
+| `subtitle` | 15 / 22     | 600    | Supporting heading      |
+| `body`     | 14 / 21     | 400    | Body copy               |
+| `label`    | 13 / 20     | 500    | Labels                  |
+| `subtext`  | 13 / 20     | 400    | Secondary copy          |
+| `caption`  | 12 / 18     | 400    | Metadata                |
+| `badge`    | 12 / 18     | 500    | Pills and badges        |
 
-`AppText` is the single text primitive. It defaults to `lineBreakStrategyIOS="hangul-word"`, caps dynamic type at 1.5x, and exposes `tabular` for timers, scores, and counts. `@expo/ui` `Text` is only for children inside an existing Expo UI `Host`.
+The tokens include their matching Inter `fontFamily` and `letterSpacing`: `balance` uses -1, `h1` uses -0.4, `h2` uses -0.2, and the remaining roles use 0. `fontFamilies` and `getFontFamily` are exported from `typography.ts`. The resolver maps weights below 500 to Regular, 500–599 to Medium, 600–699 to SemiBold, and 700+ to Bold; `normal` and `bold` resolve to Regular and Bold.
+
+`AppText` is the text primitive for React Native surfaces. Use Expo UI `Text` for children inside an existing Expo UI `Host`.
+
+- `variant` selects a role from the table (default `body`); prefer a role over ad hoc sizes.
+- Use `subtitle` for supporting form headings, `label` for compact actions and control labels, `subtext` for secondary copy, `caption` for metadata, and `badge` for pills and counts. Use the complete variant rather than mixing one variant's font size with another's line height. Do not repeat a variant's size or line height in `textStyle`.
+- `color` selects a semantic text color (default `foreground`), such as `mutedForeground`, `primary`, `danger`, or `mediaForeground`. Its keys are defined by `AppTextColor` in `AppText.tsx`; they are not the full `ThemeColors` palette.
+- `align` defaults to `left` and also accepts `center` or `right`. `wrap` defaults to `true` and sets `flexShrink` to 1 (0 when false); use React Native `numberOfLines` and `ellipsizeMode` for line limits and truncation.
+- `tabular` enables tabular numerals for timers, scores, and counts (default `false`).
+- `textStyle`, then React Native `style`, override the variant and prop-derived styles. Put weight overrides here, such as `textStyle={{ fontWeight: "700" }}`; keep `className` for layout and semantic color, rather than font size, family, or weight.
+
+Ordinary `AppText` keeps its variant's size and line height. Weight-only overrides remain appropriate for selected controls, emphasized values, and the bold ticket periods. Activity heatmap labels use measured dimensions to match the SVG axes and apply system font scaling once. Exported recap artwork uses its measured poster typography and the shared font-family resolver.
+
+`AppText` resolves the Inter face from the variant or overridden weight and omits the rendered numeric `fontWeight` when choosing that face. A weight-only override selects the matching Inter family on both platforms. If an explicit `fontFamily` is supplied through `textStyle`/`style`, it preserves that family and the accompanying override weight instead; supply a compatible pair when needed.
+
+```tsx
+<AppText variant="subtext" color="mutedForeground" numberOfLines={2}>
+    {t("common.loading")}
+</AppText>
+<AppText variant="h2" align="center" tabular textStyle={{ fontWeight: "700" }}>
+    {count}
+</AppText>
+```
+
+On iOS, string children containing Hangul (including strings in arrays) default to `hangul-word` line breaking. An explicit `lineBreakStrategyIOS` takes precedence. `AppText` forwards React Native text and accessibility props and respects system font scaling without a default `maxFontSizeMultiplier` cap; intentional per-element overrides remain supported. Do not multiply its sizes by theme `fontScale`.
 
 ## Spacing, radius, motion
 
 - Spacing: 4px grid (4/8/12/16/20/24/32). Screens use the `Screen` component's 16pt horizontal gutter.
-- Radius: `sm` 6 (`rounded-md`, badges), `md` 12 (`rounded-xl`, inputs/buttons/tiles), `lg` 16 (`rounded-2xl`, cards/sheets), `full` 9999 (avatars/pills).
+- Radius: `src/design-system/utils/radius.ts` provides native point values matching the explicit pixel corner tokens in `src/global.css`: `sm` 6 (`rounded-md`, badges and small icons), `md` 12 (`rounded-xl`, controls, inset notices, and thumbnails), `lg` 16 (`rounded-2xl`, cards and grouped surfaces), `xl` 24 (`rounded-3xl`, custom sheet corners), and `full` 9999 (`rounded-full`, circles and pills). Use NativeWind classes on RN surfaces and `radius` values for native styles. The explicit pixel tokens keep corners consistent with native controls independently of NativeWind's `rem` scale; they do not change spacing or typography. Native sheets retain their platform shape unless a custom radius is supplied. Dense charts, segmented progress bars, and scaled recap artwork retain their measured geometry.
+- Nested corners: when an inner surface follows the outer outline, use `max(0, outer radius - inset)`; include any border in the inset. The shared tab track uses a 16-point outer corner, 4-point inset, and 12-point inner corner. Full-width rows inside a clipped group use square corners so the group supplies the outside rounding and interior highlights stay straight. Images with no inset share their clipping wrapper's radius. Independent buttons, badges, thumbnails, and recap artwork retain their own shapes.
 - Motion: `src/design-system/utils/motion.ts` is the only source for durations and curves (`fast` 120, `normal` 160, `standard` 200, `slow` 280; `motionEase`, `motionEaseInOut`, `motionCssEase`, `motionCssEaseInOut`, `motionPressScale`). Animate transforms/opacity, never layout properties, inside virtualized lists.
 
 ## Components
@@ -86,7 +112,8 @@ Shared primitives live in `src/design-system/` and are exported from `index.ts`.
 - `ActionButton` — standard filled/outlined/text native buttons. `tone="primary" | "danger"`, `loading`, `disabled`, `haptic`.
 - `AnimatedPressable` — clipped theme-tinted RN press feedback on Android; a single `ReanimatedPressable` animating only `transform: scale` on iOS.
 - `Badge` — `variant` (`default`/`primary`/`success`/`warning`/`danger`), `size` (`sm`/`md`).
-- `AppToast`, `CompactEmptyState`, `DateSectionHeader`, `Divider`, `ListRetryFooter`, `ListRow`, `SegmentedControl`, `Skeleton`, `StateCard`, `SwipeableTabBar`, `PendingBottomSheet`, charts.
+- `AppToast`, `CompactEmptyState`, `DateSectionHeader`, `Divider`, `EmptyState`, `ErrorState`, `ListRetryFooter`, `ListRow`, `SegmentedControl`, `Skeleton`, `StateList`, `SwipeableTabBar`, `PendingBottomSheet`, charts.
+- `EmptyState` and `ErrorState` reuse the borderless `CompactEmptyState` layout (small icon, title, optional message, text action) instead of a bordered card.
 - Form controls: `FormTextInput`, `FormPasswordInput`, `FormFieldShell` in `src/components/ui/form/`.
 
 Removed and not to recreate: `Input`, `Textarea`, `Card`, `Container`, `ActionSheet`, `ConfirmSheet`, `CircleLoader`, `NativeText`.
@@ -103,7 +130,9 @@ Removed and not to recreate: `Input`, `Textarea`, `Card`, `Container`, `ActionSh
 One `ThemeProvider` in `src/app/_layout.tsx` owns the appearance and primary-color
 preferences. `useTheme()` exposes the resolved scheme, palette, native font scale,
 and setters; `useThemeColors()` reads the palette. Profile appearance rows use
-`src/components/golf/profile/ProfilePreferenceRow.tsx` to present native picker sheets.
+`src/components/golf/profile/ProfilePreferenceRow.tsx` for their wrapping label/value rows.
+`ProfilePreferenceSheet.tsx` presents their selection sheets as siblings outside `Screen`,
+blocking duplicate selection and dismissal while saving and retaining errors for retry.
 
 | Preference    | AsyncStorage key               | Values                    | Default  |
 | ------------- | ------------------------------ | ------------------------- | -------- |
@@ -134,8 +163,10 @@ Colors reach the UI through these paths:
 - **Navigation and system surfaces:** `ThemedRoot` supplies navigation colors,
   `expo-system-ui` updates the system background, and the root status bar uses
   automatic styling. The image viewer manages its own light status bar.
-- **Native font scaling:** the provider tracks iOS font scale up to 1.5x;
-  Android Compose scales its own text. `AppText` has a default 1.5x cap.
+- **Expo UI font scaling:** the provider tracks iOS font scale up to 1.5x for
+  explicit native control sizes; Android Compose scales its own text. React Native
+  `AppText` scales independently with no default cap and preserves explicit
+  `maxFontSizeMultiplier` overrides.
 
 When adding a shared color, update `ThemeColors`, both JS palettes, the CSS token
 mapping, and both CSS scheme declarations. Retain `userInterfaceStyle: "automatic"`

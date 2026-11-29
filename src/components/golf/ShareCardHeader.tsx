@@ -1,3 +1,4 @@
+import { getFontFamily } from "@/design-system/utils/typography";
 import { Skeleton } from "@/design-system/components/Skeleton";
 import { colorWithOpacity } from "@/design-system/utils/color";
 import { getThemeColors, useTheme } from "@/design-system/utils/theme";
@@ -54,6 +55,7 @@ export function ShareCardHeader({
         fontSize: size * scale,
         lineHeight: line * scale,
         fontWeight: weight,
+        fontFamily: getFontFamily(weight),
         color,
         includeFontPadding: false,
     });

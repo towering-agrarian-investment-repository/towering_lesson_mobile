@@ -1,6 +1,7 @@
-import { Text, type TextProps, type TextStyle } from "react-native";
+import type { ReactNode } from "react";
+import { StyleSheet, Text, type TextProps, type TextStyle } from "react-native";
 import { cn } from "../utils/cn";
-import { typography } from "../utils/typography";
+import { getFontFamily, typography } from "../utils/typography";
 
 const textColorClasses = {
     background: "text-background",
@@ -41,6 +42,21 @@ export type AppTextProps = TextProps & {
     textStyle?: TextStyle;
 };
 
+// Hangul syllables, Jamo, compatibility Jamo, and the extended blocks.
+const HANGUL_PATTERN = /[\u1100-\u11FF\u3130-\u318F\uA960-\uA97F\uAC00-\uD7A3\uD7B0-\uD7FF]/;
+
+function containsHangul(children: ReactNode): boolean {
+    if (typeof children === "string") {
+        return HANGUL_PATTERN.test(children);
+    }
+
+    if (Array.isArray(children)) {
+        return children.some(containsHangul);
+    }
+
+    return false;
+}
+
 export function AppText({
     variant = "body",
     color = "foreground",
@@ -50,22 +66,35 @@ export function AppText({
     className,
     style,
     textStyle,
-    maxFontSizeMultiplier = 1.5,
+    maxFontSizeMultiplier,
+    lineBreakStrategyIOS,
+    children,
     ...props
 }: AppTextProps) {
+    // The Inter files are loaded as one family per weight. A numeric fontWeight
+    // alongside that family makes iOS/Android pick or synthesize another face,
+    // so the weight lives in the resolved family unless the consumer sets both.
+    const { fontWeight: variantFontWeight, ...variantStyle } = typography[variant];
+    const overrides = StyleSheet.flatten([textStyle, style]);
+    const fontFamily = overrides?.fontFamily ?? getFontFamily(overrides?.fontWeight ?? variantFontWeight);
+    const fontWeight = overrides?.fontFamily ? overrides.fontWeight : undefined;
+
     return (
         <Text
             {...props}
             maxFontSizeMultiplier={maxFontSizeMultiplier}
-            lineBreakStrategyIOS="hangul-word"
+            lineBreakStrategyIOS={lineBreakStrategyIOS ?? (containsHangul(children) ? "hangul-word" : undefined)}
             className={cn(textColorClasses[color], className)}
             style={[
-                typography[variant],
+                variantStyle,
                 { textAlign: align, flexShrink: wrap ? 1 : 0 },
                 tabular ? { fontVariant: ["tabular-nums"] } : null,
                 textStyle,
                 style,
+                { fontFamily, fontWeight },
             ]}
-        />
+        >
+            {children}
+        </Text>
     );
 }

@@ -16,6 +16,8 @@ import {
     useQueryClient,
 } from "@tanstack/react-query";
 import { ApiResponse, CursorPageResponse } from "../api-response/api-response";
+import { useFocusEffect } from "expo-router";
+import { useCallback } from "react";
 
 export const MY_TICKET_TYPES: readonly TicketType[] = [
     "BAY_USAGE",
@@ -53,7 +55,7 @@ export function getMemberTicketsQueryOptions({
 
 export function useMemberTickets(filters?: MemberTicketFilters, enabled = true) {
     const options = getMemberTicketsQueryOptions(filters);
-    return useInfiniteQuery<
+    const query = useInfiniteQuery<
         ApiResponse<CursorPageResponse<MemberTicketSummaryResponse>>,
         Error,
         { items: MemberTicketSummaryResponse[] },
@@ -62,8 +64,18 @@ export function useMemberTickets(filters?: MemberTicketFilters, enabled = true) 
     >({
         ...options,
         enabled,
+        refetchOnWindowFocus: "always",
         select: (data) => ({ items: data.pages.flatMap((page) => page.data.items) }),
     });
+
+    const { refetch } = query;
+    useFocusEffect(
+        useCallback(() => {
+            if (enabled) void refetch({ cancelRefetch: false });
+        }, [enabled, refetch]),
+    );
+
+    return query;
 }
 
 export function getMemberTicketByIdQueryOptions(ticketId?: number) {
@@ -103,10 +115,20 @@ export function useMemberTicketById(ticketId?: number) {
     const queryClient = useQueryClient();
     const options = getMemberTicketByIdQueryOptions(ticketId);
 
-    return useQuery({
+    const query = useQuery({
         ...options,
+        refetchOnWindowFocus: "always",
         placeholderData: () =>
             options.enabled && ticketId !== undefined ? findCachedMemberTicket(queryClient, ticketId) : undefined,
         select: (response) => response.data,
     });
+
+    const { refetch } = query;
+    useFocusEffect(
+        useCallback(() => {
+            if (options.enabled) void refetch({ cancelRefetch: false });
+        }, [options.enabled, refetch]),
+    );
+
+    return query;
 }

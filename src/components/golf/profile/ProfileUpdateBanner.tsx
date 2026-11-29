@@ -31,7 +31,7 @@ export function ProfileUpdateBanner() {
     }
 
     return (
-        <View className="mt-5 gap-3 rounded-xl border border-warning/30 bg-warning/10 p-4">
+        <View className="rounded-xl border border-warning/30 bg-warning/10 p-4">
             <ListRow
                 accessibilityLabel={t("appUpdate.updateAvailable")}
                 title={t(isOpeningStore ? "appUpdate.openingStore" : "appUpdate.updateAvailable")}
@@ -46,7 +46,7 @@ export function ProfileUpdateBanner() {
                         <Download size={20} color={colors.warning} />
                     </View>
                 }
-                className="border-0 bg-transparent px-0"
+                className="min-h-[48px] rounded-none border-0 bg-transparent p-0"
                 onPress={() => {
                     void handleOpenStore();
                 }}

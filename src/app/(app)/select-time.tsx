@@ -112,7 +112,7 @@ export default function TimeScreen() {
     }
 
     return (
-        <Screen scroll={false} contentClassName="min-h-0 gap-6">
+        <Screen scroll={false} bottomPadding={0} contentClassName="min-h-0 gap-6">
             <BookingStepHeader
                 step={2}
                 totalSteps={3}
@@ -125,7 +125,7 @@ export default function TimeScreen() {
             {isLoading ? (
                 <View className="items-center justify-center gap-3 py-2">
                     {Array.from({ length: 4 }, (_, index) => (
-                        <Skeleton key={index} className="h-14 w-full rounded-xl" />
+                        <Skeleton key={index} className="h-14 w-full rounded-2xl" />
                     ))}
                 </View>
             ) : null}

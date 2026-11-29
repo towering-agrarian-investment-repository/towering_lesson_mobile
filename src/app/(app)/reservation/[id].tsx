@@ -11,6 +11,7 @@ import { ReservationDetailHeader } from "@/components/golf/reservation/detail/Re
 import { ReservationDetailRow } from "@/components/golf/reservation/detail/ReservationDetailRow";
 import { ReservationPreviewView } from "@/components/golf/reservation/detail/ReservationPreviewView";
 import {
+    formatReservationDuration,
     getReservationPolicies,
     getReservationTitle,
     isBayReservationDetail,
@@ -149,6 +150,8 @@ export default function ReservationDetailScreen() {
     const title = getReservationTitle(reservation, t);
     const dateValue = formatDateForDisplay(reservation.startTime) || "-";
     const timeValue = formatTimeRange(reservation.startTime, reservation.endTime);
+    const durationValue = formatReservationDuration(reservation.durationMinutes, t);
+    const timeValueWithDuration = durationValue ? `${timeValue} (${durationValue})` : timeValue;
     const lessonNameValue = isProgramReservation ? lessonReservation.lessonName?.trim() || "-" : null;
 
     const programValue = isBayReservation
@@ -314,35 +317,15 @@ export default function ReservationDetailScreen() {
 
                         <Divider className="bg-border" />
 
-                        <ReservationDetailRow label={t("bookingConfirmation.timeLabel")} value={timeValue} />
+                        <ReservationDetailRow
+                            label={t("bookingConfirmation.timeLabel")}
+                            value={timeValueWithDuration}
+                        />
 
                         {isBayReservation ? (
                             <>
                                 <Divider className="bg-border" />
                                 <ReservationDetailRow label={t("reservations.bayLabel")} value={title} />
-                                {noteValue || noteEditor.canEditNote ? (
-                                    <>
-                                        <Divider className="bg-border" />
-                                        {noteEditor.isNoteEditorOpen ? (
-                                            <BayReservationNoteForm
-                                                control={noteEditor.control}
-                                                editable={!noteEditor.isSavingNote}
-                                                showDisclaimer
-                                            />
-                                        ) : noteEditor.canEditNote ? (
-                                            <BayReservationNoteRow
-                                                value={noteValue}
-                                                disabled={noteEditor.isEditTriggerDisabled}
-                                                onPress={noteEditor.openNoteEditor}
-                                            />
-                                        ) : (
-                                            <ReservationDetailRow
-                                                label={t("bookingConfirmation.noteLabel")}
-                                                value={noteValue || "-"}
-                                            />
-                                        )}
-                                    </>
-                                ) : null}
                             </>
                         ) : null}
 
@@ -438,6 +421,30 @@ export default function ReservationDetailScreen() {
                                             : undefined
                                     }
                                 />
+                            </>
+                        ) : null}
+
+                        {isBayReservation && (noteValue || noteEditor.canEditNote) ? (
+                            <>
+                                <Divider className="bg-border" />
+                                {noteEditor.isNoteEditorOpen ? (
+                                    <BayReservationNoteForm
+                                        control={noteEditor.control}
+                                        editable={!noteEditor.isSavingNote}
+                                        showDisclaimer
+                                    />
+                                ) : noteEditor.canEditNote ? (
+                                    <BayReservationNoteRow
+                                        value={noteValue}
+                                        disabled={noteEditor.isEditTriggerDisabled}
+                                        onPress={noteEditor.openNoteEditor}
+                                    />
+                                ) : (
+                                    <ReservationDetailRow
+                                        label={t("bookingConfirmation.noteLabel")}
+                                        value={noteValue || "-"}
+                                    />
+                                )}
                             </>
                         ) : null}
 

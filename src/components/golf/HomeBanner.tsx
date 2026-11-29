@@ -2,6 +2,7 @@ import { useNavigationLock } from "@/lib/hook/useNavigationLock";
 import { showAppToast } from "@/design-system/components/AppToast";
 import { SCREEN_HORIZONTAL_PADDING, SCREEN_MAX_WIDTH } from "@/design-system/components/Screen";
 import { Skeleton } from "@/design-system/components/Skeleton";
+import { radius } from "@/design-system/utils/radius";
 import { useThemeColors } from "@/design-system/utils/theme";
 import type { PublishedBannerResponse } from "@/types/banner";
 import { openExternalUrl } from "@/utils/open-external-url";
@@ -13,7 +14,7 @@ import { AppState, Dimensions, FlatList, Pressable, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 
 const BANNER_FRAME_STYLE = { aspectRatio: 993 / 250 };
-const BANNER_CORNER_STYLE = { borderRadius: 16, borderCurve: "continuous" } as const;
+const BANNER_CORNER_STYLE = { borderRadius: radius.lg, borderCurve: "continuous" } as const;
 const AUTO_ROTATE_MS = 5000;
 const EMPTY_BANNERS: PublishedBannerResponse[] = [];
 const bannerKeyExtractor = (banner: PublishedBannerResponse) => String(banner.id);

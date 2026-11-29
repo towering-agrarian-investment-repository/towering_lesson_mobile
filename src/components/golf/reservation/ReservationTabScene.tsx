@@ -1,52 +1,99 @@
-import ReservationCard, { ReservationCardSkeleton } from "@/components/golf/ReservationCard";
-import { ActionButton, EmptyState, ErrorState, Skeleton, StateList } from "@/design-system";
+import ReservationRow, { ReservationRowSkeleton } from "@/components/golf/ReservationRow";
+import { ActionButton, CompactEmptyState, ListRetryFooter, StateList, useTheme } from "@/design-system";
 import { AppText } from "@/design-system/components/AppText";
 import { useNavigationLock } from "@/lib/hook/useNavigationLock";
 import { usePullToRefresh } from "@/lib/hook/usePullToRefresh";
 import { getMemberReservationDetailQueryOptions, useMemberReservations } from "@/lib/hook/useReservation";
 import type { MemberReservationType } from "@/service/reservation.service";
-import type { MemberReservationSummaryResponse } from "@/types/member-reservation";
-import { formatDateWeekdayYear } from "@/utils/time-helper";
+import type { MemberReservationPeriod, MemberReservationSummaryResponse } from "@/types/member-reservation";
+import { formatDateForAPI } from "@/utils/time-helper";
+import { APP_TIME_ZONE } from "@/utils/timezone";
 import { FlashList, type ListRenderItem } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { memo, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { RefreshControl, View } from "react-native";
+import { ActivityIndicator, RefreshControl, View } from "react-native";
 
-export const RESERVATION_TABS: MemberReservationType[] = ["all", "bay", "private", "group", "program"];
+type AgendaEntry = {
+    reservation: MemberReservationSummaryResponse;
+    dateKey: string;
+    showDate: boolean;
+};
 
-type ReservationItemEntry = { type: "item"; key: string; reservation: MemberReservationSummaryResponse };
-type ReservationEntry =
-    { type: "header"; key: string; startTime: string; count: number; isFirst: boolean } | ReservationItemEntry;
+const reservationKeyExtractor = ({ reservation }: AgendaEntry) => `${reservation.reservationType}:${reservation.id}`;
 
-const reservationItemEntries = new WeakMap<MemberReservationSummaryResponse, ReservationItemEntry>();
-const reservationKeyExtractor = (entry: ReservationEntry) => entry.key;
-const getReservationItemType = (entry: ReservationEntry) => entry.type;
 const RESERVATION_LIST_CONTENT_STYLE = {
-    paddingTop: 8,
-    paddingBottom: 40,
+    paddingTop: 16,
+    paddingBottom: 24,
 } as const;
-
-function ReservationSeparator({ leadingItem }: { leadingItem: ReservationEntry }) {
-    if (leadingItem.type === "header") return null;
-    return <View className="h-3" />;
-}
 
 type ReservationTabSceneProps = {
     type: MemberReservationType;
     isActive: boolean;
-    from?: string;
-    to?: string;
-    period: "all" | "upcoming" | "past";
-    onPeriodChange: (period: "all" | "upcoming" | "past") => void;
+    period: MemberReservationPeriod;
+    referenceTime: number;
+    onShowAllCategories: () => void;
 };
 
-function ReservationTabSceneContent({ type, isActive, from, to, period, onPeriodChange }: ReservationTabSceneProps) {
-    const { t } = useTranslation();
+function ReservationTabSceneContent({
+    type,
+    isActive,
+    period,
+    referenceTime,
+    onShowAllCategories,
+}: ReservationTabSceneProps) {
+    const { t, i18n } = useTranslation();
+    const { colors } = useTheme();
     const router = useRouter();
     const queryClient = useQueryClient();
-    const { runWithNavigationLock } = useNavigationLock();
+    const { isLocked, runWithNavigationLock } = useNavigationLock();
+
+    const locale = i18n.resolvedLanguage ?? i18n.language;
+
+    const { today, tomorrow, currentYear } = useMemo(() => {
+        const today = formatDateForAPI(referenceTime);
+
+        // Advance the calendar date without applying a timezone twice.
+        const nextDay = new Date(`${today}T00:00:00Z`);
+        nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+
+        return {
+            today,
+            tomorrow: nextDay.toISOString().slice(0, 10),
+            currentYear: today.slice(0, 4),
+        };
+    }, [referenceTime]);
+
+    const weekdayFormatter = useMemo(
+        () =>
+            new Intl.DateTimeFormat(locale, {
+                weekday: "long",
+                timeZone: APP_TIME_ZONE,
+            }),
+        [locale],
+    );
+
+    const dateFormatter = useMemo(
+        () =>
+            new Intl.DateTimeFormat(locale, {
+                month: "short",
+                day: "numeric",
+                timeZone: APP_TIME_ZONE,
+            }),
+        [locale],
+    );
+
+    const dateWithYearFormatter = useMemo(
+        () =>
+            new Intl.DateTimeFormat(locale, {
+                month: "short",
+                day: "numeric",
+                year: "numeric",
+                timeZone: APP_TIME_ZONE,
+            }),
+        [locale],
+    );
 
     const {
         data,
@@ -59,42 +106,34 @@ function ReservationTabSceneContent({ type, isActive, from, to, period, onPeriod
         hasNextPage,
         isFetchingNextPage,
         isFetchNextPageError,
-    } = useMemberReservations(type, from, to, isActive);
+        fetchStatus,
+    } = useMemberReservations(type, period, isActive);
 
-    const { entries, reservationCount } = useMemo(() => {
-        const seenKeys = new Set<string>();
-        const dateCounts = new Map<string, number>();
-        const items: ReservationItemEntry[] = [];
+    const entries = useMemo(() => {
+        const seen = new Set<string>();
+        const result: AgendaEntry[] = [];
+
+        let previousDateKey: string | undefined;
+
         for (const reservation of data?.items ?? []) {
             const key = `${reservation.reservationType}:${reservation.id}`;
-            if (seenKeys.has(key)) continue;
-            seenKeys.add(key);
-            dateCounts.set(reservation.reservationDate, (dateCounts.get(reservation.reservationDate) ?? 0) + 1);
-            let entry = reservationItemEntries.get(reservation);
-            if (!entry) {
-                entry = { type: "item", key, reservation };
-                reservationItemEntries.set(reservation, entry);
-            }
-            items.push(entry);
+
+            if (seen.has(key)) continue;
+
+            seen.add(key);
+
+            const dateKey = formatDateForAPI(reservation.startTime);
+
+            result.push({
+                reservation,
+                dateKey,
+                showDate: dateKey !== previousDateKey,
+            });
+
+            previousDateKey = dateKey;
         }
 
-        const entries: ReservationEntry[] = [];
-        let previousDate: string | undefined;
-        for (const entry of items) {
-            const { reservationDate, startTime } = entry.reservation;
-            if (reservationDate !== previousDate) {
-                entries.push({
-                    type: "header",
-                    key: `date:${entry.key}`,
-                    startTime,
-                    count: dateCounts.get(reservationDate) ?? 1,
-                    isFirst: entries.length === 0,
-                });
-                previousDate = reservationDate;
-            }
-            entries.push(entry);
-        }
-        return { entries, reservationCount: items.length };
+        return result;
     }, [data?.items]);
 
     const handleReservationPress = useCallback(
@@ -102,27 +141,71 @@ function ReservationTabSceneContent({ type, isActive, from, to, period, onPeriod
             void queryClient.prefetchQuery(
                 getMemberReservationDetailQueryOptions(reservation.id, reservation.reservationType),
             );
-            runWithNavigationLock(() => {
+
+            runWithNavigationLock(() =>
                 router.push({
                     pathname: "/reservation/[id]",
                     params: {
                         id: String(reservation.id),
                         type: reservation.reservationType,
                     },
-                });
-            });
+                }),
+            );
         },
         [queryClient, router, runWithNavigationLock],
     );
 
-    const renderReservationItem: ListRenderItem<ReservationEntry> = useCallback(
-        ({ item }) =>
-            item.type === "header" ? (
-                <ReservationDateHeader startTime={item.startTime} count={item.count} isFirst={item.isFirst} />
-            ) : (
-                <ReservationCard reservation={item.reservation} animate={isActive} onPress={handleReservationPress} />
-            ),
-        [handleReservationPress, isActive],
+    const formatSectionTitle = useCallback(
+        (item: AgendaEntry) => {
+            const date = new Date(item.reservation.startTime);
+
+            if (Number.isNaN(date.getTime())) {
+                return item.dateKey;
+            }
+
+            const dayLabel =
+                item.dateKey === today
+                    ? t("reservations.today")
+                    : item.dateKey === tomorrow
+                      ? t("reservations.tomorrow")
+                      : weekdayFormatter.format(date);
+
+            const dateLabel =
+                item.dateKey.slice(0, 4) === currentYear
+                    ? dateFormatter.format(date)
+                    : dateWithYearFormatter.format(date);
+
+            return `${dayLabel} · ${dateLabel}`;
+        },
+        [today, tomorrow, currentYear, t, weekdayFormatter, dateFormatter, dateWithYearFormatter],
+    );
+
+    const renderReservationItem: ListRenderItem<AgendaEntry> = useCallback(
+        ({ item, index }) => (
+            <View>
+                {item.showDate && (
+                    <AppText
+                        variant="caption"
+                        color="mutedForeground"
+                        className={index === 0 ? "pb-1" : "pb-1 pt-3"}
+                        textStyle={{ fontWeight: "600" }}
+                    >
+                        {formatSectionTitle(item)}
+                    </AppText>
+                )}
+
+                {/* Reserve the date column's min-w-10 + gap-3 within the title to keep names compact. */}
+                <ReservationRow
+                    reservation={item.reservation}
+                    titleClassName="mr-13"
+                    showDate={false}
+                    showWeekday={false}
+                    disabled={isLocked}
+                    onPress={handleReservationPress}
+                />
+            </View>
+        ),
+        [formatSectionTitle, handleReservationPress, isLocked],
     );
 
     const { refreshing: isPullRefreshing, onRefresh: handleRefetch } = usePullToRefresh(() =>
@@ -136,48 +219,65 @@ function ReservationTabSceneContent({ type, isActive, from, to, period, onPeriod
     }, [fetchNextPage, hasNextPage, isFetching, isPullRefreshing]);
 
     const handleEndReached = useCallback(() => {
-        if (isActive && !isFetchNextPageError) handleFetchNextPage();
+        if (isActive && !isFetchNextPageError) {
+            handleFetchNextPage();
+        }
     }, [handleFetchNextPage, isActive, isFetchNextPageError]);
 
-    if (isLoading) {
-        return <ReservationLoadingState />;
+    const cannotFinish = fetchStatus === "paused" || isFetchNextPageError || isError;
+
+    if (isLoading || (!data && !cannotFinish)) {
+        return (
+            <View
+                className="flex-1 overflow-hidden pt-4"
+                accessibilityRole="progressbar"
+                accessibilityLabel={t("common.loading")}
+            >
+                {Array.from({ length: 5 }, (_, index) => (
+                    <ReservationRowSkeleton key={index} />
+                ))}
+            </View>
+        );
     }
 
-    if (isError && !data) {
+    if (!data && cannotFinish) {
         return (
             <StateList refreshing={isPullRefreshing} onRefresh={handleRefetch}>
-                <ErrorState
+                <CompactEmptyState
+                    className="grow"
+                    tone="danger"
                     title={t("reservations.failedListTitle")}
-                    message={t("common.pullToRefreshAndTryAgain")}
-                    actionLabel={isRefetching ? t("common.refreshing") : t("common.refreshTryAgain")}
-                    actionPending={isRefetching}
-                    onAction={handleRefetch}
+                    message={t(fetchStatus === "paused" ? "common.offlineMessage" : "common.pullToRefreshAndTryAgain")}
+                    actionLabel={t("common.refreshTryAgain")}
+                    actionPending={isFetching || isPullRefreshing}
+                    onAction={isFetchNextPageError ? handleFetchNextPage : handleRefetch}
                 />
             </StateList>
         );
     }
 
-    if (reservationCount === 0) {
+    if (entries.length === 0) {
         return (
             <StateList refreshing={isPullRefreshing} onRefresh={handleRefetch}>
-                <EmptyState
+                <CompactEmptyState
+                    className="grow"
                     title={t(
-                        period === "past"
-                            ? "reservations.noPastReservationsTitle"
-                            : period === "upcoming"
-                              ? "reservations.noUpcomingReservationsTitle"
-                              : "reservations.noReservationsTitle",
+                        period === "all"
+                            ? "reservations.noReservationsTitle"
+                            : period === "past"
+                              ? "reservations.noPastReservationsTitle"
+                              : "reservations.noUpcomingReservationsTitle",
                     )}
                     message={t(
-                        period === "past"
-                            ? "reservations.noPastReservationsMessage"
-                            : period === "upcoming"
-                              ? "reservations.noUpcomingReservationsMessage"
-                              : "reservations.noReservationsMessage",
+                        period === "all"
+                            ? "reservations.noReservationsMessage"
+                            : period === "past"
+                              ? "reservations.noPastReservationsMessage"
+                              : "reservations.noUpcomingReservationsMessage",
                     )}
-                    actionLabel={t(period === "all" ? "common.refresh" : "reservations.showAll")}
-                    actionPending={period === "all" && isRefetching}
-                    onAction={period === "all" ? handleRefetch : () => onPeriodChange("all")}
+                    actionLabel={t(type === "all" ? "common.refresh" : "reservations.showAllCategories")}
+                    actionPending={isRefetching || isPullRefreshing}
+                    onAction={type === "all" ? handleRefetch : onShowAllCategories}
                 />
             </StateList>
         );
@@ -186,29 +286,35 @@ function ReservationTabSceneContent({ type, isActive, from, to, period, onPeriod
     return (
         <FlashList
             data={entries}
-            extraData={isActive}
+            extraData={isLocked}
             keyExtractor={reservationKeyExtractor}
-            getItemType={getReservationItemType}
             renderItem={renderReservationItem}
-            ItemSeparatorComponent={ReservationSeparator}
             refreshControl={<RefreshControl refreshing={isPullRefreshing} onRefresh={handleRefetch} />}
             contentContainerStyle={RESERVATION_LIST_CONTENT_STYLE}
             showsVerticalScrollIndicator={false}
             ListHeaderComponent={
-                <ReservationListHeader
-                    count={reservationCount}
-                    hasMore={hasNextPage}
-                    isUpdating={isFetching && !isFetchingNextPage}
-                    hasRefreshError={isError && !isFetching && !isFetchNextPageError}
-                />
+                isError && !isFetchNextPageError ? (
+                    <ActionButton
+                        label={t("common.refreshTryAgain")}
+                        appearance="text"
+                        disabled={isFetching}
+                        onPress={handleRefetch}
+                    />
+                ) : isFetching && !isFetchingNextPage && !isPullRefreshing ? (
+                    <AppText variant="caption" color="mutedForeground" align="right">
+                        {t("reservations.updating")}
+                    </AppText>
+                ) : null
             }
             onEndReached={handleEndReached}
             onEndReachedThreshold={0.4}
             ListFooterComponent={
                 isFetchingNextPage ? (
-                    <ReservationListFooter />
+                    <View className="py-3">
+                        <ActivityIndicator color={colors.primary} accessibilityLabel={t("common.loading")} />
+                    </View>
                 ) : isFetchNextPageError ? (
-                    <ReservationListFooter onRetry={handleFetchNextPage} retrying={isFetching || isFetchingNextPage} />
+                    <ListRetryFooter disabled={isFetching} busy={isFetchingNextPage} onRetry={handleFetchNextPage} />
                 ) : undefined
             }
         />
@@ -216,128 +322,3 @@ function ReservationTabSceneContent({ type, isActive, from, to, period, onPeriod
 }
 
 export const ReservationTabScene = memo(ReservationTabSceneContent);
-
-function ReservationLoadingState() {
-    return (
-        <View className="flex-1 flex-col gap-3 overflow-hidden pb-10 pt-5">
-            <ReservationListHeaderSkeleton />
-            <View className="flex-row items-baseline justify-between px-0.5 pt-2">
-                <Skeleton className="h-4 w-32 rounded-full" />
-                <Skeleton className="h-3.5 w-16 rounded-full" />
-            </View>
-            <View className="gap-3">
-                {Array.from({ length: 5 }, (_, index) => (
-                    <ReservationCardSkeleton key={index} />
-                ))}
-            </View>
-        </View>
-    );
-}
-
-function ReservationDateHeader({
-    startTime,
-    count,
-    isFirst = false,
-}: {
-    startTime: string;
-    count: number;
-    isFirst?: boolean;
-}) {
-    const { t } = useTranslation();
-
-    return (
-        <View
-            className={
-                isFirst
-                    ? "flex-row items-baseline justify-between gap-2 px-0.5 pb-3 pt-1"
-                    : "flex-row items-baseline justify-between gap-2 px-0.5 pb-3 pt-3.5"
-            }
-        >
-            <AppText
-                variant="label"
-                numberOfLines={1}
-                style={{ flex: 1, minWidth: 0 }}
-                textStyle={{ fontWeight: "700" }}
-            >
-                {formatDateWeekdayYear(startTime)}
-            </AppText>
-            <AppText variant="caption" color="mutedForeground" wrap={false} tabular numberOfLines={1}>
-                {t("reservations.count", { count })}
-            </AppText>
-        </View>
-    );
-}
-
-function ReservationListHeaderSkeleton() {
-    return (
-        <View className="flex-row items-center justify-between px-0.5">
-            <Skeleton className="h-4 w-24 rounded-full" />
-            <Skeleton className="h-3.5 w-16 rounded-full" />
-        </View>
-    );
-}
-
-function ReservationListHeader({
-    count,
-    hasMore,
-    isUpdating,
-    hasRefreshError,
-}: {
-    count: number;
-    hasMore: boolean;
-    isUpdating: boolean;
-    hasRefreshError: boolean;
-}) {
-    const { t } = useTranslation();
-
-    return (
-        <View className="flex-col gap-1.5 px-0.5 pb-2">
-            <View className="flex-row items-center justify-between gap-2">
-                <AppText variant="subtext" color="mutedForeground" tabular style={{ flex: 1, minWidth: 0 }}>
-                    {t(hasMore ? "reservations.showingCount" : "reservations.count", {
-                        count,
-                    })}
-                </AppText>
-
-                {isUpdating ? (
-                    <AppText variant="caption" color="mutedForeground" wrap={false}>
-                        {t("reservations.updating")}
-                    </AppText>
-                ) : null}
-            </View>
-
-            {hasRefreshError ? (
-                <AppText variant="caption" color="mutedForeground">
-                    {t("common.pullToRefreshAndTryAgain")}
-                </AppText>
-            ) : null}
-        </View>
-    );
-}
-
-function ReservationListFooter({ onRetry, retrying = false }: { onRetry?: () => void; retrying?: boolean }) {
-    const { t } = useTranslation();
-
-    if (!onRetry) {
-        return (
-            <View className="py-3">
-                <ReservationCardSkeleton />
-            </View>
-        );
-    }
-
-    return (
-        <View className="items-center gap-3 py-5">
-            <AppText variant="subtext" color="mutedForeground" align="center">
-                {t("reservations.failedMoreTitle")}
-            </AppText>
-            <ActionButton
-                label={t("common.refreshTryAgain")}
-                appearance="outlined"
-                disabled={retrying}
-                loading={retrying}
-                onPress={onRetry}
-            />
-        </View>
-    );
-}

@@ -1,9 +1,17 @@
 import { AppText } from "@/design-system/components/AppText";
 import { BookingStepHeader } from "@/components/golf/booking/BookingStepHeader";
+import { CalendarMonthPage } from "./CalendarMonthPage";
+import {
+    getMonthIndex,
+    MONTHS_PER_YEAR,
+    offsetMonth,
+    padDatePart,
+    parseMonth,
+    type VisibleMonth,
+} from "./calendar-month";
 import { TicketPausePeriods } from "@/components/golf/TicketPausePeriods";
 import {
     AnimatedPressable,
-    cn,
     CompactEmptyState,
     EmptyState,
     ErrorState,
@@ -13,9 +21,9 @@ import {
     triggerNotificationHaptic,
     triggerSelectionHaptic,
 } from "@/design-system";
-import { useTheme, type ThemeColors } from "@/design-system/utils/theme";
+import { useTheme } from "@/design-system/utils/theme";
 import { formatTicketTypeLabel, isBookableTicketType } from "@/design-system/utils/ticket-type";
-import { formatCalendarMonthTitle, getCalendarLocale, type CalendarLocaleData } from "@/lib/calendar-locale";
+import { getCalendarLocale } from "@/lib/calendar-locale";
 import { useDayClock } from "@/lib/hook/useMinuteClock";
 import { useNavigationLock } from "@/lib/hook/useNavigationLock";
 import { usePullToRefresh } from "@/lib/hook/usePullToRefresh";
@@ -27,20 +35,18 @@ import {
 } from "@/lib/hook/useReservation";
 import { useMemberTicketById } from "@/lib/hook/useTicket";
 import { showAppToast } from "@/design-system/components/AppToast";
-import { getTicketPausePeriods, isTicketDatePaused, type TicketPausePeriod } from "@/utils/ticket-pause";
+import { getTicketPausePeriods } from "@/utils/ticket-pause";
+import { getTicketBookingBlockedMessage } from "@/utils/ticket-booking";
 import { formatDateForAPI, formatDateWeekday, formatMonthYear } from "@/utils/time-helper";
 import { useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
-import ChevronLeft from "lucide-react-native/icons/chevron-left";
-import ChevronRight from "lucide-react-native/icons/chevron-right";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
     AccessibilityInfo,
     ActivityIndicator,
     FlatList,
-    Pressable,
     RefreshControl,
     useWindowDimensions,
     View,
@@ -51,356 +57,20 @@ import { useReducedMotion } from "react-native-reanimated";
 
 const LESSON_TICKET_TYPES = ["PRIVATE_LESSON", "GROUP_LESSON"];
 const CALENDAR_BASE_MIN_HEIGHT = 368;
-const MONTHS_PER_YEAR = 12;
-const DAYS_PER_WEEK = 7;
 const MONTH_VIEWABILITY = { itemVisiblePercentThreshold: 60 };
-const ARROW_HIT_SLOP = { top: 20, right: 20, bottom: 20, left: 20 };
-
-type VisibleMonth = { year: number; month: number };
-
-function pad(value: number) {
-    return String(value).padStart(2, "0");
-}
-
-function parseMonth(dateString: string): VisibleMonth {
-    const [year, month] = dateString.split("-").map(Number);
-
-    return { year, month };
-}
-
-function getMonthIndex({ year, month }: VisibleMonth) {
-    return year * MONTHS_PER_YEAR + month - 1;
-}
-
-function offsetMonth({ year, month }: VisibleMonth, delta: number): VisibleMonth {
-    const total = getMonthIndex({ year, month }) + delta;
-
-    return {
-        year: Math.floor(total / MONTHS_PER_YEAR),
-        month: (total % MONTHS_PER_YEAR) + 1,
-    };
-}
 
 // Built from plain numbers so the device time zone never shifts the range.
 function getMonthRange({ year, month }: VisibleMonth) {
     const lastDay = new Date(year, month, 0).getDate();
 
     return {
-        startDate: `${year}-${pad(month)}-01`,
-        endDate: `${year}-${pad(month)}-${pad(lastDay)}`,
+        startDate: `${year}-${padDatePart(month)}-01`,
+        endDate: `${year}-${padDatePart(month)}-${padDatePart(lastDay)}`,
     };
-}
-
-function buildMonthWeeks(year: number, month: number): (number | null)[][] {
-    const firstWeekday = new Date(year, month - 1, 1).getDay();
-    const daysInMonth = new Date(year, month, 0).getDate();
-    const weekCount = Math.ceil((firstWeekday + daysInMonth) / DAYS_PER_WEEK);
-    const weeks: (number | null)[][] = [];
-
-    for (let weekIndex = 0; weekIndex < weekCount; weekIndex++) {
-        const week: (number | null)[] = [];
-        for (let dayIndex = 0; dayIndex < DAYS_PER_WEEK; dayIndex++) {
-            const day = weekIndex * DAYS_PER_WEEK + dayIndex - firstWeekday + 1;
-            week.push(day >= 1 && day <= daysInMonth ? day : null);
-        }
-        weeks.push(week);
-    }
-
-    return weeks;
 }
 
 const monthKeyExtractor = (monthStart: string) => monthStart;
 const EMPTY_DATE_SET = new Set<string>();
-
-type DayCellLabels = {
-    paused: string;
-    available: string;
-    unavailable: string;
-    today: string;
-};
-
-type DayCellProps = {
-    dateString: string;
-    day: number;
-    today: string;
-    dateLabel: string;
-    labels: DayCellLabels;
-    colors: ThemeColors;
-    isAvailabilityKnown: boolean;
-    isAvailable: boolean;
-    isPaused: boolean;
-    isSelected: boolean;
-    onPress: (dateString: string) => void;
-};
-
-const DayCell = memo(function DayCell({
-    dateString,
-    day,
-    today,
-    dateLabel,
-    labels,
-    colors,
-    isAvailabilityKnown,
-    isAvailable,
-    isPaused,
-    isSelected,
-    onPress,
-}: DayCellProps) {
-    const isPast = dateString < today;
-    const isToday = dateString === today;
-    const isDisabled = isPast || isPaused || !isAvailabilityKnown;
-    const isAvailableFuture = isAvailable && !isPast && !isPaused;
-    const statusLabel = isPaused
-        ? `, ${labels.paused}`
-        : isAvailabilityKnown || isPast
-          ? `, ${isAvailableFuture ? labels.available : labels.unavailable}`
-          : "";
-
-    const textColor = isPaused
-        ? colors.warning
-        : isSelected
-          ? colors.primary
-          : isToday
-            ? colors.success
-            : isAvailableFuture
-              ? colors.primary
-              : colors.mutedForeground;
-
-    const textOpacity =
-        isPaused || isSelected || isToday || isAvailableFuture ? 1 : isPast ? 0.35 : isAvailabilityKnown ? 0.7 : 0.5;
-
-    return (
-        <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`${dateLabel}${statusLabel}${isToday ? ` (${labels.today})` : ""}`}
-            accessibilityState={{ disabled: isDisabled, selected: isSelected }}
-            disabled={isDisabled}
-            hitSlop={4}
-            onPress={() => onPress(dateString)}
-            className="h-11 w-11 items-center justify-center"
-            style={({ pressed }) => (pressed ? { opacity: 0.7 } : undefined)}
-        >
-            <View
-                style={{ borderRadius: "50%" }}
-                className={cn(
-                    "h-11 w-11 items-center justify-center",
-                    isPaused
-                        ? "bg-warning/15"
-                        : isSelected
-                          ? "border-2 border-primary bg-primary/15"
-                          : isToday
-                            ? isAvailableFuture
-                                ? "bg-success/15"
-                                : "border border-success"
-                            : isAvailableFuture
-                              ? "bg-primary/10"
-                              : undefined,
-                )}
-            >
-                <AppText
-                    variant="body"
-                    align="center"
-                    tabular
-                    wrap={false}
-                    maxFontSizeMultiplier={1.35}
-                    style={{ opacity: textOpacity }}
-                    textStyle={{
-                        color: textColor,
-                        ...(isToday || isAvailableFuture || isSelected ? { fontWeight: "700" as const } : null),
-                    }}
-                >
-                    {String(day)}
-                </AppText>
-
-                {isAvailableFuture ? (
-                    <View
-                        className={cn("absolute bottom-1 h-1 w-1 rounded-full", isToday ? "bg-success" : "bg-primary")}
-                    />
-                ) : null}
-            </View>
-        </Pressable>
-    );
-});
-
-type CalendarMonthPageProps = {
-    monthStart: string;
-    index: number;
-    width: number;
-    minHeight: number;
-    locale: CalendarLocaleData;
-    today: string;
-    dayCellLabels: DayCellLabels;
-    getDateLabel: (dateString: string) => string;
-    colors: ThemeColors;
-    isAvailabilityKnown: boolean;
-    availableDates: Set<string>;
-    pausePeriods: TicketPausePeriod[];
-    selectedDate: string | null;
-    onPressArrow: (targetIndex: number) => void;
-    onDayPress: (dateString: string) => void;
-};
-
-const CalendarMonthPage = memo(function CalendarMonthPage({
-    monthStart,
-    index,
-    width,
-    minHeight,
-    locale,
-    today,
-    dayCellLabels,
-    getDateLabel,
-    colors,
-    isAvailabilityKnown,
-    availableDates,
-    pausePeriods,
-    selectedDate,
-    onPressArrow,
-    onDayPress,
-}: CalendarMonthPageProps) {
-    const current = parseMonth(monthStart);
-    const monthPrefix = `${current.year}-${pad(current.month)}-`;
-    const weeks = useMemo(() => buildMonthWeeks(current.year, current.month), [current.month, current.year]);
-    const monthTitle = formatCalendarMonthTitle(current.year, current.month, locale);
-    const prevMonth = offsetMonth(current, -1);
-    const nextMonth = offsetMonth(current, 1);
-    const disableArrowLeft = index === 0;
-
-    return (
-        <View
-            style={{
-                width,
-                minHeight,
-                paddingLeft: 5,
-                paddingRight: 5,
-                backgroundColor: colors.card,
-            }}
-        >
-            <View>
-                <View
-                    style={{
-                        flexDirection: "row",
-                        justifyContent: "space-between",
-                        paddingLeft: 10,
-                        paddingRight: 10,
-                        marginTop: 6,
-                        alignItems: "center",
-                    }}
-                >
-                    <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={formatCalendarMonthTitle(prevMonth.year, prevMonth.month, locale)}
-                        accessibilityState={{ disabled: disableArrowLeft }}
-                        disabled={disableArrowLeft}
-                        hitSlop={ARROW_HIT_SLOP}
-                        onPress={() => onPressArrow(index - 1)}
-                        style={({ pressed }) => ({
-                            padding: 10,
-                            opacity: !disableArrowLeft && pressed ? 0.5 : 1,
-                        })}
-                    >
-                        <ChevronLeft size={20} color={disableArrowLeft ? colors.mutedForeground : colors.primary} />
-                    </Pressable>
-
-                    <AppText
-                        variant="subtitle"
-                        color="foreground"
-                        accessibilityRole="header"
-                        align="center"
-                        wrap={false}
-                        maxFontSizeMultiplier={1.35}
-                        style={{ margin: 10 }}
-                        textStyle={{ fontWeight: "700" }}
-                    >
-                        {monthTitle}
-                    </AppText>
-
-                    <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={formatCalendarMonthTitle(nextMonth.year, nextMonth.month, locale)}
-                        hitSlop={ARROW_HIT_SLOP}
-                        onPress={() => onPressArrow(index + 1)}
-                        style={({ pressed }) => ({
-                            padding: 10,
-                            opacity: pressed ? 0.5 : 1,
-                        })}
-                    >
-                        <ChevronRight size={20} color={colors.primary} />
-                    </Pressable>
-                </View>
-
-                <View
-                    importantForAccessibility="no-hide-descendants"
-                    style={{
-                        marginTop: 7,
-                        flexDirection: "row",
-                        justifyContent: "space-around",
-                    }}
-                >
-                    {locale.dayNamesShort.map((dayName, dayIndex) => (
-                        <AppText
-                            key={dayIndex}
-                            variant="subtext"
-                            color="mutedForeground"
-                            align="center"
-                            numberOfLines={1}
-                            maxFontSizeMultiplier={1.35}
-                            style={{
-                                marginTop: 2,
-                                marginBottom: 7,
-                                minWidth: 32,
-                            }}
-                            textStyle={{ fontWeight: "600" }}
-                        >
-                            {dayName}
-                        </AppText>
-                    ))}
-                </View>
-            </View>
-
-            <View style={{ backgroundColor: colors.card }}>
-                {weeks.map((week, weekIndex) => (
-                    <View
-                        key={weekIndex}
-                        style={{
-                            marginTop: 6,
-                            marginBottom: 6,
-                            flexDirection: "row",
-                            justifyContent: "space-between",
-                        }}
-                    >
-                        {week.map((day, dayIndex) => {
-                            if (day === null) {
-                                return <View key={dayIndex} style={{ flex: 1 }} />;
-                            }
-
-                            const dateString = `${monthPrefix}${pad(day)}`;
-                            const isAvailable = availableDates.has(dateString);
-                            const isPaused = !isAvailable && isTicketDatePaused(pausePeriods, dateString);
-
-                            return (
-                                <View key={dayIndex} style={{ flex: 1, alignItems: "center" }}>
-                                    <DayCell
-                                        dateString={dateString}
-                                        day={day}
-                                        today={today}
-                                        dateLabel={getDateLabel(dateString)}
-                                        labels={dayCellLabels}
-                                        colors={colors}
-                                        isAvailabilityKnown={isAvailabilityKnown}
-                                        isAvailable={isAvailable}
-                                        isPaused={isPaused}
-                                        isSelected={!isPaused && selectedDate === dateString}
-                                        onPress={onDayPress}
-                                    />
-                                </View>
-                            );
-                        })}
-                    </View>
-                ))}
-            </View>
-        </View>
-    );
-});
 
 function createBookingDateLabelGetter(language: string) {
     const formatter = new Intl.DateTimeFormat(language, {
@@ -428,7 +98,7 @@ export default function DateScreen() {
     const language = i18n.resolvedLanguage ?? i18n.language;
     const calendarLocale = getCalendarLocale(language);
     const getDateLabel = useMemo(() => createBookingDateLabelGetter(language), [language]);
-    const dayCellLabels = useMemo<DayCellLabels>(
+    const dayCellLabels = useMemo(
         () => ({
             paused: t("booking.datePaused"),
             available: t("booking.legendAvailable"),
@@ -483,7 +153,7 @@ export default function DateScreen() {
                 const monthIndex = currentMonthIndex + index;
                 const year = Math.floor(monthIndex / MONTHS_PER_YEAR);
                 const month = (monthIndex % MONTHS_PER_YEAR) + 1;
-                return `${year}-${pad(month)}-01`;
+                return `${year}-${padDatePart(month)}-01`;
             }),
         [currentMonthIndex, pageCount],
     );
@@ -612,10 +282,7 @@ export default function DateScreen() {
             return;
         }
 
-        const followingMonth: VisibleMonth =
-            visibleMonth.month === 12
-                ? { year: visibleMonth.year + 1, month: 1 }
-                : { year: visibleMonth.year, month: visibleMonth.month + 1 };
+        const followingMonth = offsetMonth({ year: visibleMonth.year, month: visibleMonth.month }, 1);
 
         if (isLessonTicket) {
             void queryClient.prefetchQuery(
@@ -706,23 +373,14 @@ export default function DateScreen() {
 
                     router.push({
                         pathname: isLessonTicket ? "/select-lesson-slot" : "/select-time",
-                        params: isLessonTicket
-                            ? {
-                                  date: dateString,
-                                  ticketId,
-                                  ticketName,
-                                  ticketType,
-                                  notes,
-                              }
-                            : {
-                                  date: dateString,
-                                  ticketId,
-                                  ticketName,
-                                  ticketType,
-                                  mode,
-                                  reservationId,
-                                  notes,
-                              },
+                        params: {
+                            date: dateString,
+                            ticketId,
+                            ticketName,
+                            ticketType,
+                            ...(!isLessonTicket && { mode, reservationId }),
+                            notes,
+                        },
                     });
                 });
 
@@ -833,7 +491,7 @@ export default function DateScreen() {
                               ? "common.notAvailable"
                               : "bookingConfirmation.ticketInfoMissing",
                     )}
-                    message={isIneligibleTicket && !isRescheduleMode ? t("tickets.bookingUnavailable") : undefined}
+                    message={isIneligibleTicket ? (getTicketBookingBlockedMessage(ticket, t) ?? undefined) : undefined}
                     actionLabel={t("tickets.sectionTitle")}
                     onAction={() => runWithNavigationLock(() => router.dismissTo("/tickets"))}
                 />

@@ -41,6 +41,7 @@ export function ProfileHeaderActions() {
                             : undefined
                     }
                     textStyle={{
+                        ...typography.subtitle,
                         color: colors.foreground,
                         fontSize: typography.subtitle.fontSize * fontScale,
                         fontWeight: "600",

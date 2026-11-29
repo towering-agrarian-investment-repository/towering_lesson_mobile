@@ -90,7 +90,7 @@ export default function TicketsScreen() {
     return (
         <>
             <Stack.Screen options={screenOptions} />
-            <Screen scroll={false} bottomPadding={16}>
+            <Screen scroll={false} bottomPadding={0}>
                 <TabView
                     animationEnabled={!reducedMotion}
                     navigationState={{ index: activeIndex, routes }}

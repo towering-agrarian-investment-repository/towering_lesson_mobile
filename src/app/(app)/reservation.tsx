@@ -1,153 +1,124 @@
-import { RESERVATION_TABS, ReservationTabScene } from "@/components/golf/reservation/ReservationTabScene";
-import { Screen, SwipeableTabBar, type SwipeableTabRoute, triggerSelectionHaptic } from "@/design-system";
-import { useTheme } from "@/design-system/utils/theme";
+import { ReservationTabScene } from "@/components/golf/reservation/ReservationTabScene";
+import { AnimatedPressable, cn, Screen, SwipeableTabBar, type SwipeableTabRoute } from "@/design-system";
+import { AppText } from "@/design-system/components/AppText";
 import { useDayClock } from "@/lib/hook/useMinuteClock";
-import { MemberReservationType } from "@/service/reservation.service";
-import { toAppTimeZoneDate } from "@/utils/timezone";
-import { MenuView, type MenuAction } from "@expo/ui/community/menu";
-import { format } from "date-fns/format";
-import { subDays } from "date-fns/subDays";
-import { Stack, useIsFocused } from "expo-router";
-import Filter from "lucide-react-native/icons/funnel";
+import { useMemberReservations } from "@/lib/hook/useReservation";
+import type { MemberReservationType } from "@/service/reservation.service";
+import type { MemberReservationPeriod } from "@/types/member-reservation";
+import { useIsFocused } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { TabView, type TabBarProps } from "react-native-tab-view";
 
-type ReservationPeriod = "all" | "upcoming" | "past";
+const CATEGORIES: MemberReservationType[] = ["all", "bay", "private", "group", "program"];
+const PERIODS: MemberReservationPeriod[] = ["all", "upcoming", "past"];
 
 export default function ReservationScreen() {
-    const { t } = useTranslation();
-    const { colors, resolvedScheme } = useTheme();
+    const { t, i18n } = useTranslation();
     const reducedMotion = useReducedMotion();
-    const [activeIndex, setActiveIndex] = useState(0);
-    const [period, setPeriod] = useState<ReservationPeriod>("all");
+    const isFocused = useIsFocused();
     const referenceTime = useDayClock();
-    const businessDate = toAppTimeZoneDate(referenceTime)!;
-    const today = format(businessDate, "yyyy-MM-dd");
-    const yesterday = format(subDays(businessDate, 1), "yyyy-MM-dd");
-    const from = period === "upcoming" ? today : undefined;
-    const to = period === "past" ? yesterday : undefined;
-
-    const filterActions: MenuAction[] = useMemo(
-        () => [
-            {
-                id: "all",
-                title: t("reservations.period.all"),
-                image: "calendar",
-                state: period === "all" ? "on" : "off",
-            },
-            {
-                id: "upcoming",
-                title: t("reservations.period.upcoming"),
-                image: "clock",
-                state: period === "upcoming" ? "on" : "off",
-            },
-            {
-                id: "past",
-                title: t("reservations.period.past"),
-                image: "clock.arrow.circlepath",
-                state: period === "past" ? "on" : "off",
-            },
-        ],
-        [period, t],
+    const [activeIndex, setActiveIndex] = useState(1);
+    const [category, setCategory] = useState<MemberReservationType>("all");
+    const { data: groupReservations } = useMemberReservations("group", "all", isFocused);
+    const { data: programReservations } = useMemberReservations("program", "all", isFocused);
+    const hasGroupReservations = Boolean(groupReservations?.items.length);
+    const hasProgramReservations = Boolean(programReservations?.items.length);
+    const categories = useMemo(
+        () =>
+            CATEGORIES.filter(
+                (type) => (type !== "group" || hasGroupReservations) && (type !== "program" || hasProgramReservations),
+            ),
+        [hasGroupReservations, hasProgramReservations],
     );
-
+    const selectedCategory = categories.includes(category) ? category : "all";
+    const { data } = useMemberReservations(selectedCategory, PERIODS[activeIndex], isFocused);
+    const counts = data?.counts;
+    const locale = i18n.resolvedLanguage ?? i18n.language;
     const routes = useMemo<SwipeableTabRoute[]>(
         () =>
-            RESERVATION_TABS.map((key) => {
-                const title = t(`reservations.tabs.${key}`);
+            PERIODS.map((key) => {
+                const count =
+                    key === "all" ? (counts?.all ?? (counts && counts.upcoming + counts.past)) : counts?.[key];
                 return {
                     key,
-                    title,
-                    accessibilityLabel: t("reservations.showTabAccessibility", {
-                        label: title,
-                    }),
+                    title: `${t(`reservations.period.${key}`)}${count !== undefined ? ` ${new Intl.NumberFormat(locale).format(count)}` : ""}`,
                 };
             }),
-        [t],
+        [counts, locale, t],
     );
-
-    const handleTabChange = useCallback(
-        (nextIndex: number) => {
-            if (nextIndex === activeIndex) {
-                return;
-            }
-            triggerSelectionHaptic();
-            setActiveIndex(nextIndex);
-        },
-        [activeIndex],
-    );
-
-    const isFocused = useIsFocused();
+    const showAllCategories = useCallback(() => setCategory("all"), []);
     const renderScene = useCallback(
-        ({ route }: { route: { key: string } }) => (
+        ({ route }: { route: SwipeableTabRoute }) => (
             <ReservationTabScene
-                type={route.key as MemberReservationType}
-                isActive={isFocused && route.key === RESERVATION_TABS[activeIndex]}
-                from={from}
-                to={to}
-                period={period}
-                onPeriodChange={setPeriod}
+                type={selectedCategory}
+                period={route.key as MemberReservationPeriod}
+                referenceTime={referenceTime}
+                isActive={isFocused && route.key === PERIODS[activeIndex]}
+                onShowAllCategories={showAllCategories}
             />
         ),
-        [activeIndex, from, isFocused, period, to],
+        [activeIndex, selectedCategory, isFocused, referenceTime, showAllCategories],
     );
 
     const renderTabBar = useCallback(
-        (props: TabBarProps<SwipeableTabRoute>) => <SwipeableTabBar {...props} onTabPress={handleTabChange} />,
-        [handleTabChange],
-    );
-
-    const screenOptions = useMemo(
-        () => ({
-            headerRight: () => (
-                <MenuView
-                    actions={filterActions}
-                    colorScheme={resolvedScheme}
-                    onPressAction={({ nativeEvent }) => {
-                        const nextPeriod = nativeEvent.event;
-                        if (nextPeriod === "all" || nextPeriod === "upcoming" || nextPeriod === "past") {
-                            triggerSelectionHaptic();
-                            setPeriod(nextPeriod);
-                        }
-                    }}
+        (props: TabBarProps<SwipeableTabRoute>) => (
+            <View className="gap-4">
+                <SwipeableTabBar {...props} variant="underline" onTabPress={setActiveIndex} />
+                <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentInsetAdjustmentBehavior="never"
+                    contentContainerStyle={{ gap: 8 }}
+                    style={{ flexGrow: 0 }}
                 >
-                    <View
-                        accessibilityRole="button"
-                        accessibilityLabel={t("reservations.filterAccessibility", {
-                            period: t(`reservations.period.${period}`),
+                    <View accessibilityRole="tablist" className="flex-row gap-2">
+                        {categories.map((type) => {
+                            const selected = selectedCategory === type;
+                            const title = t(`reservations.tabs.${type}`);
+                            return (
+                                <AnimatedPressable
+                                    key={type}
+                                    accessibilityRole="tab"
+                                    accessibilityLabel={t("reservations.showTabAccessibility", { label: title })}
+                                    accessibilityState={{ selected }}
+                                    haptic="selection"
+                                    onPress={() => setCategory(type)}
+                                    className={cn(
+                                        "min-h-12 min-w-12 items-center justify-center rounded-xl px-4 py-2",
+                                        selected ? "bg-primary" : "bg-surface",
+                                    )}
+                                >
+                                    <AppText
+                                        variant="subtext"
+                                        color={selected ? "primaryForeground" : "mutedForeground"}
+                                        textStyle={{ fontWeight: selected ? "700" : "600" }}
+                                    >
+                                        {title}
+                                    </AppText>
+                                </AnimatedPressable>
+                            );
                         })}
-                        accessibilityState={{ selected: period !== "all" }}
-                        className="min-h-12 min-w-12 items-center justify-center"
-                    >
-                        <Filter
-                            size={22}
-                            color={period === "all" ? colors.foreground : colors.primary}
-                            fill={period === "all" ? "none" : colors.primary}
-                        />
                     </View>
-                </MenuView>
-            ),
-        }),
-        [colors.foreground, colors.primary, filterActions, period, resolvedScheme, t],
+                </ScrollView>
+            </View>
+        ),
+        [categories, selectedCategory, t],
     );
 
     return (
-        <>
-            <Stack.Screen options={screenOptions} />
-            <Screen scroll={false} bottomPadding={16}>
-                <TabView
-                    animationEnabled={!reducedMotion}
-                    navigationState={{ index: activeIndex, routes }}
-                    onIndexChange={handleTabChange}
-                    renderScene={renderScene}
-                    renderTabBar={renderTabBar}
-                    lazy
-                    style={{ flex: 1 }}
-                />
-            </Screen>
-        </>
+        <Screen scroll={false} topPadding={0} bottomPadding={0}>
+            <TabView
+                animationEnabled={!reducedMotion}
+                navigationState={{ index: activeIndex, routes }}
+                onIndexChange={setActiveIndex}
+                renderScene={renderScene}
+                renderTabBar={renderTabBar}
+                lazy
+                style={{ flex: 1 }}
+            />
+        </Screen>
     );
 }

@@ -1,6 +1,5 @@
 import { AppText } from "@/design-system/components/AppText";
 import { useThemeColors } from "@/design-system/utils/theme";
-import { typography } from "@/design-system/utils/typography";
 import CircleCheck from "lucide-react-native/icons/circle-check";
 import CircleX from "lucide-react-native/icons/circle-x";
 import Info from "lucide-react-native/icons/info";
@@ -241,11 +240,7 @@ function AppToastOverlay() {
                     <Icon size={21} color={accentColor} strokeWidth={2.4} />
                 </View>
 
-                <AppText
-                    variant="label"
-                    style={{ flex: 1, minWidth: 0 }}
-                    textStyle={{ lineHeight: typography.subtext.lineHeight }}
-                >
+                <AppText variant="label" style={{ flex: 1, minWidth: 0 }}>
                     {toast.message}
                 </AppText>
 

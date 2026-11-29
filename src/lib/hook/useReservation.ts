@@ -31,7 +31,13 @@ import {
     MemberLessonReservationResponse,
     MemberLessonSlotResponse,
 } from "@/types/member-lesson";
-import { MemberReservationDomain, MemberReservationSummaryResponse } from "@/types/member-reservation";
+import {
+    MemberReservationCounts,
+    MemberReservationDomain,
+    MemberReservationPageResponse,
+    MemberReservationPeriod,
+    MemberReservationSummaryResponse,
+} from "@/types/member-reservation";
 import {
     type InfiniteData,
     QueryClient,
@@ -84,8 +90,8 @@ export function getMemberBaySlotGroupsQueryOptions(
     };
 }
 
-export function getMemberReservationsQueryOptions(type: MemberReservationType, from?: string, to?: string) {
-    const queryKey = ["member", "reservations", type, from ?? null, to ?? null] as const;
+export function getMemberReservationsQueryOptions(type: MemberReservationType, period?: MemberReservationPeriod) {
+    const queryKey = ["member", "reservations", type, period ?? null] as const;
 
     return {
         queryKey,
@@ -97,34 +103,37 @@ export function getMemberReservationsQueryOptions(type: MemberReservationType, f
                     type,
                     cursor: pageParam ?? undefined,
                     limit: MEMBER_RESERVATION_CURSOR_PAGE_SIZE,
-                    from,
-                    to,
+                    period,
                 },
                 signal,
             ),
-        getNextPageParam: (lastPage: ApiResponse<CursorPageResponse<MemberReservationSummaryResponse>>) => {
+        getNextPageParam: (lastPage: ApiResponse<MemberReservationPageResponse>) => {
             const page = lastPage.data;
             return page.hasMore ? page.nextCursor : undefined;
         },
     };
 }
 
-export function useMemberReservations(type: MemberReservationType, from?: string, to?: string, enabled = true) {
+export function useMemberReservations(type: MemberReservationType, period?: MemberReservationPeriod, enabled = true) {
     return useInfiniteQuery<
-        ApiResponse<CursorPageResponse<MemberReservationSummaryResponse>>,
+        ApiResponse<MemberReservationPageResponse>,
         Error,
         {
             items: MemberReservationSummaryResponse[];
+            counts?: MemberReservationCounts;
         },
         ReturnType<typeof getMemberReservationsQueryOptions>["queryKey"],
         string | null
     >({
-        ...getMemberReservationsQueryOptions(type, from, to),
+        ...getMemberReservationsQueryOptions(type, period),
         enabled,
         placeholderData: (previousData, previousQuery) =>
-            previousQuery?.queryKey[2] === type ? previousData : undefined,
+            previousQuery?.queryKey[2] === type && previousQuery.queryKey[3] === (period ?? null)
+                ? previousData
+                : undefined,
         select: (data) => ({
             items: data.pages.flatMap((page) => page.data.items),
+            counts: data.pages[0]?.data.counts,
         }),
     });
 }
@@ -305,6 +314,10 @@ export function useMemberReservationById(id: number, domain?: MemberReservationD
     });
 }
 
+function selectReservableBaySlotGroups(response: ApiResponse<MemberBaySlotGroupResponse[]>) {
+    return { ...response, data: response.data.filter((group) => group.totalReservableBaySlots > 0) };
+}
+
 export function useMemberBaySlotGroups(
     ticketId: number,
     startDate: string,
@@ -317,6 +330,7 @@ export function useMemberBaySlotGroups(
 ) {
     return useQuery<ApiResponse<MemberBaySlotGroupResponse[]>>({
         ...getMemberBaySlotGroupsQueryOptions(ticketId, startDate, endDate, rescheduleReservationId),
+        select: selectReservableBaySlotGroups,
         enabled: enabled && Number.isSafeInteger(ticketId) && ticketId > 0 && Boolean(startDate) && Boolean(endDate),
         refetchOnWindowFocus,
         // Preserve month previews only within the same ticket and booking flow.

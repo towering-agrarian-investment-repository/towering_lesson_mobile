@@ -96,17 +96,18 @@ function LessonLogCommentScreen() {
         return (
             <Screen contentClassName="gap-6">
                 <View className="gap-3">
-                    <Skeleton className="h-8 w-32 rounded-full" />
-                    <Skeleton className="h-5 w-56 rounded-full" />
+                    <Skeleton className="h-6 w-2/3 rounded-md" />
+                    <Skeleton className="h-4 w-1/2 rounded-md" />
                 </View>
 
-                <View className="gap-4">
-                    <Skeleton className="h-7 w-48 rounded-full" />
-                    <View className="flex-row gap-3 py-2">
+                <View className="gap-4 rounded-2xl bg-surface p-4">
+                    <Skeleton className="h-5 w-3/4 rounded-md" />
+                    <View className="flex-row justify-between gap-1">
                         {Array.from({ length: 5 }, (_, index) => (
-                            <Skeleton key={index} className="h-12 w-12 rounded-full" />
+                            <Skeleton key={index} className="h-[48px] min-w-[48px] flex-1 rounded-xl" />
                         ))}
                     </View>
+                    <Skeleton className="h-4 w-full rounded-md" />
                 </View>
 
                 <View className="gap-3">
@@ -201,29 +202,22 @@ function LessonLogCommentScreen() {
                 />
             }
         >
-            <View className="gap-2">
-                <AppText variant="h2">{formatDateForDisplay(lessonLog.lessonDate)}</AppText>
-                <AppText variant="body" color="mutedForeground">
-                    {t("lessonLog.shareRatingPrompt")}
+            <View className="gap-1">
+                <AppText variant="h3">{lessonLog.coachName?.trim() || t("lessonLog.coachFallback")}</AppText>
+                <AppText variant="subtext" color="mutedForeground">
+                    {formatDateForDisplay(lessonLog.lessonDate)}
                 </AppText>
             </View>
 
-            <View className="h-px bg-border" />
-
-            <View className="gap-4">
-                <View className="gap-2">
-                    <AppText variant="label">{t("lessonLog.howWasLesson")}</AppText>
-                    <AppText variant="subtext" color="danger">
-                        {t("lessonLog.ratingPrivateNotice")}
-                    </AppText>
-                </View>
+            <View className="gap-4 rounded-2xl bg-surface p-4">
+                <AppText variant="subtitle">{t("lessonLog.howWasLesson")}</AppText>
 
                 <Controller
                     control={form.control}
                     name="ratings"
                     render={({ field: { value, onChange }, fieldState }) => (
                         <View className="gap-3">
-                            <View className="flex-row items-center justify-between">
+                            <View className="flex-row items-center gap-1">
                                 {Array.from({ length: 5 }, (_, index) => {
                                     const starValue = index + 1;
                                     const isActive = starValue <= value;
@@ -240,15 +234,14 @@ function LessonLogCommentScreen() {
                                                 disabled: isPending,
                                             }}
                                             disabled={isPending}
-                                            className={`items-center justify-center${isPending ? " opacity-60" : ""}`}
-                                            style={{ minHeight: 48, minWidth: 48 }}
+                                            className="min-h-[48px] min-w-[48px] flex-1 items-center justify-center rounded-xl disabled:opacity-60"
                                             onPress={() => {
                                                 triggerSelectionHaptic();
                                                 onChange(starValue);
                                             }}
                                         >
                                             <Star
-                                                size={34}
+                                                size={32}
                                                 fill={isActive ? colors.warning : "transparent"}
                                                 color={isActive ? colors.warning : colors.border}
                                                 strokeWidth={1.8}
@@ -266,23 +259,23 @@ function LessonLogCommentScreen() {
                         </View>
                     )}
                 />
+
+                <AppText variant="caption" color="mutedForeground">
+                    {t("lessonLog.ratingPrivateNotice")}
+                </AppText>
             </View>
 
-            <View className="h-px bg-border" />
-
-            <View className="gap-3">
-                <FormTextInput
-                    control={form.control}
-                    name="comment"
-                    label={t("lessonLog.leaveComment")}
-                    placeholder={t("lessonLog.commentPlaceholder")}
-                    multiline
-                    numberOfLines={4}
-                    maxLength={500}
-                    showCharacterCount
-                    editable={!isPending}
-                />
-            </View>
+            <FormTextInput
+                control={form.control}
+                name="comment"
+                label={t("lessonLog.leaveComment")}
+                placeholder={t("lessonLog.commentPlaceholder")}
+                multiline
+                numberOfLines={4}
+                maxLength={500}
+                showCharacterCount
+                editable={!isPending}
+            />
         </Screen>
     );
 }

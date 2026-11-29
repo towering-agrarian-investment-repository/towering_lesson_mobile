@@ -2,6 +2,7 @@ import { usePullToRefresh } from "@/lib/hook/usePullToRefresh";
 import { AppText } from "@/design-system/components/AppText";
 import {
     AnimatedPressable,
+    cn,
     EmptyState,
     ErrorState,
     ListRetryFooter,
@@ -14,15 +15,15 @@ import { getMemberLessonLogByIdQueryOptions, useMemberLessonLogs } from "@/lib/h
 import { useNavigationLock } from "@/lib/hook/useNavigationLock";
 import type { MemberLessonLogResponse } from "@/types/member-lesson-log";
 import { formatDateForDisplay, formatMonthYear, getMonthKey } from "@/utils/time-helper";
+import { APP_TIME_ZONE, toAppTimeZoneDate } from "@/utils/timezone";
 import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
-import BookOpenText from "lucide-react-native/icons/book-open-text";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import Video from "lucide-react-native/icons/video";
 import { memo, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { RefreshControl, View } from "react-native";
+import { ActivityIndicator, RefreshControl, View } from "react-native";
 
 type LessonLogListEntry =
     { kind: "header"; key: string; label: string } | { kind: "item"; item: MemberLessonLogResponse };
@@ -35,16 +36,12 @@ const lessonLogKeyExtractor = (entry: LessonLogListEntry, index: number) =>
           : `lesson-log-${index}`;
 const getLessonLogItemType = (entry: LessonLogListEntry) => entry.kind;
 const LESSON_LOG_LIST_CONTENT_STYLE = {
-    paddingTop: 12,
-    paddingBottom: 32,
+    paddingBottom: 24,
 } as const;
-
-function LessonLogSeparator() {
-    return <View className="h-3" />;
-}
 
 function LessonLogScreen() {
     const { t, i18n } = useTranslation();
+    const { colors } = useTheme();
     const router = useRouter();
     const queryClient = useQueryClient();
     const {
@@ -109,10 +106,10 @@ function LessonLogScreen() {
     );
 
     const renderLessonLogItem = useCallback(
-        ({ item }: { item: LessonLogListEntry }) =>
+        ({ item, index }: { item: LessonLogListEntry; index: number }) =>
             item.kind === "header" ? (
-                <View accessibilityRole="header" className="bg-background pb-2 pt-3">
-                    <AppText variant="subtext" color="mutedForeground" textStyle={{ fontWeight: "600" }}>
+                <View accessibilityRole="header" className={cn("bg-background pb-2", index > 0 && "pt-5")}>
+                    <AppText variant="label" color="mutedForeground">
                         {item.label}
                     </AppText>
                 </View>
@@ -131,7 +128,7 @@ function LessonLogScreen() {
     }, [handleFetchNextPage, isFetchNextPageError]);
 
     return (
-        <Screen scroll={false} bottomPadding={16} contentClassName="grow">
+        <Screen scroll={false} bottomPadding={0} contentClassName="grow">
             {isLoading ? (
                 <LessonLogListSkeleton />
             ) : isError && !data ? (
@@ -162,7 +159,6 @@ function LessonLogScreen() {
                     stickyHeaderIndices={groupedLessonLogs.stickyHeaderIndices}
                     stickyHeaderConfig={{ hideRelatedCell: true }}
                     renderItem={renderLessonLogItem}
-                    ItemSeparatorComponent={LessonLogSeparator}
                     refreshControl={refreshControl}
                     contentContainerStyle={LESSON_LOG_LIST_CONTENT_STYLE}
                     contentInsetAdjustmentBehavior="automatic"
@@ -172,7 +168,7 @@ function LessonLogScreen() {
                     ListFooterComponent={
                         isFetchingNextPage ? (
                             <View className="py-3">
-                                <Skeleton className="h-20 rounded-2xl" />
+                                <ActivityIndicator color={colors.primary} accessibilityLabel={t("common.loading")} />
                             </View>
                         ) : isFetchNextPageError ? (
                             <ListRetryFooter
@@ -198,104 +194,92 @@ const LessonLogRow = memo(function LessonLogRow({
     onPress: (item: MemberLessonLogResponse) => void;
 }) {
     const { colors } = useTheme();
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
+    const locale = i18n.resolvedLanguage ?? i18n.language;
+    const date = toAppTimeZoneDate(item.lessonDate);
+    const day = date ? new Intl.DateTimeFormat(locale, { day: "numeric", timeZone: APP_TIME_ZONE }).format(date) : "—";
+    const weekday = date
+        ? new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: APP_TIME_ZONE }).format(date)
+        : "—";
     const formattedLessonDate = formatDateForDisplay(item.lessonDate);
     const reservationName = item.reservation?.name?.trim();
+    const coachName = item.coachName?.trim() || t("lessonLog.coachFallback");
     const hasSubmittedReview = Boolean(item.comment?.trim()) || (item.ratings ?? 0) > 0;
-    const reviewLabel = hasSubmittedReview ? t("lessonLog.commentSubmitted") : t("lessonLog.leaveReview");
+    const reviewLabel = hasSubmittedReview
+        ? t("lessonLog.commentSubmitted")
+        : item.status === "APPROVED"
+          ? t("lessonLog.reviewPeriodEndedTitle")
+          : t("lessonLog.leaveReview");
 
     return (
         <AnimatedPressable
             accessibilityRole="button"
             accessibilityLabel={t("lessonLog.openLessonLog", {
-                coach: item.coachName ?? t("lessonLog.coachFallback"),
+                coach: coachName,
                 date: formattedLessonDate,
             })}
-            className="gap-3 rounded-2xl border border-border bg-card p-4"
+            className="min-h-16 flex-row items-start gap-3 border-b border-border/60 py-4"
             onPress={() => {
                 onPress(item);
             }}
         >
-            <View className="flex-row items-center justify-between gap-2">
-                <AppText
-                    variant="subtext"
-                    numberOfLines={1}
-                    tabular
-                    style={{ flex: 1, minWidth: 0 }}
-                    textStyle={{ fontWeight: "700" }}
-                >
-                    {formattedLessonDate}
+            <View className="min-w-10 items-center">
+                <AppText variant="h2" align="center" tabular textStyle={{ fontWeight: "700" }}>
+                    {day}
                 </AppText>
+                <AppText variant="caption" color="mutedForeground" align="center">
+                    {weekday}
+                </AppText>
+            </View>
 
-                <View
-                    className={`shrink-0 rounded-md px-2 py-0.5 ${
-                        hasSubmittedReview ? "bg-success/10" : "bg-warning/10"
-                    }`}
-                >
-                    <AppText
-                        variant="badge"
-                        wrap={false}
-                        color={hasSubmittedReview ? "success" : "warning"}
-                        textStyle={{ fontWeight: "600" }}
-                    >
+            <View className="min-w-0 flex-1 gap-1.5">
+                <AppText variant="subtitle" numberOfLines={2}>
+                    {reservationName || coachName}
+                </AppText>
+                {reservationName ? (
+                    <AppText variant="caption" color="mutedForeground" numberOfLines={2}>
+                        {coachName}
+                    </AppText>
+                ) : null}
+
+                {item.body?.trim() ? (
+                    <AppText variant="subtext" color="mutedForeground" numberOfLines={2}>
+                        {item.body}
+                    </AppText>
+                ) : null}
+
+                <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
+                    <AppText variant="caption" color={hasSubmittedReview ? "success" : "mutedForeground"}>
                         {reviewLabel}
                     </AppText>
-                </View>
-            </View>
-
-            <View className="flex-row items-center gap-3">
-                <View className="h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10">
-                    <BookOpenText size={19} color={colors.primary} strokeWidth={2.2} />
-                </View>
-
-                <View className="min-w-0 flex-1 gap-0.5">
-                    <AppText variant="body" numberOfLines={1} textStyle={{ fontWeight: "600" }}>
-                        {item.coachName ?? t("lessonLog.coachFallback")}
-                    </AppText>
-
-                    {reservationName ? (
-                        <AppText variant="caption" color="mutedForeground" numberOfLines={1}>
-                            {reservationName}
-                        </AppText>
+                    {item.videoUrl?.trim() ? (
+                        <View className="flex-row items-center gap-1">
+                            <Video size={12} color={colors.mutedForeground} />
+                            <AppText variant="caption" color="mutedForeground">
+                                {t("lessonLog.videoBadge")}
+                            </AppText>
+                        </View>
                     ) : null}
                 </View>
-
-                <ChevronRight size={18} color={colors.mutedForeground} strokeWidth={2} />
             </View>
 
-            {item.videoUrl ? (
-                <View className="flex-row items-center gap-1.5 self-start rounded-md bg-primary/10 px-2 py-0.5">
-                    <Video size={12} color={colors.primary} strokeWidth={2} />
-                    <AppText variant="badge" color="primary" wrap={false}>
-                        {t("lessonLog.videoBadge")}
-                    </AppText>
-                </View>
-            ) : null}
-
-            {item.body?.trim() ? (
-                <AppText variant="subtext" color="mutedForeground" numberOfLines={2}>
-                    {item.body}
-                </AppText>
-            ) : null}
+            <View className="self-center">
+                <ChevronRight size={16} color={colors.mutedForeground} />
+            </View>
         </AnimatedPressable>
     );
 });
 
 function LessonLogListSkeleton() {
     return (
-        <View className="gap-3 pt-3">
+        <View>
             {Array.from({ length: 5 }, (_, index) => (
-                <View key={index} className="gap-3 rounded-2xl border border-border bg-card p-4">
-                    <View className="flex-row items-center justify-between gap-2">
-                        <Skeleton className="h-4 w-28 rounded-md" />
-                        <Skeleton className="h-5 w-24 rounded-md" />
-                    </View>
-                    <View className="flex-row items-center gap-3">
-                        <Skeleton className="h-10 w-10 shrink-0 rounded-xl" />
-                        <View className="min-w-0 flex-1 gap-1.5">
-                            <Skeleton className="h-5 w-36 rounded-md" />
-                            <Skeleton className="h-3.5 w-28 rounded-md" />
-                        </View>
+                <View key={index} className="flex-row items-start gap-3 border-b border-border/60 py-4">
+                    <Skeleton className="h-12 w-10 rounded-md" />
+                    <View className="flex-1 gap-2">
+                        <Skeleton className="h-5 w-3/4 rounded-md" />
+                        <Skeleton className="h-4 w-full rounded-md" />
+                        <Skeleton className="h-3 w-24 rounded-md" />
                     </View>
                 </View>
             ))}

@@ -1,6 +1,7 @@
 import TicketHistoryCard, { TicketHistoryCardSkeleton } from "@/components/golf/TicketHistoryCard";
 import {
     AppText,
+    cn,
     EmptyState,
     ErrorState,
     ListRetryFooter,
@@ -10,6 +11,7 @@ import {
     SwipeableTabBar,
     type SwipeableTabRoute,
     triggerSelectionHaptic,
+    useTheme,
 } from "@/design-system";
 import { useDayClock } from "@/lib/hook/useMinuteClock";
 import { useNavigationLock } from "@/lib/hook/useNavigationLock";
@@ -21,9 +23,9 @@ import { formatDateForAPI } from "@/utils/time-helper";
 import { FlashList, type ListRenderItem } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { useIsFocused, useRouter } from "expo-router";
-import { memo, useCallback, useMemo, useState } from "react";
+import { Fragment, memo, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { RefreshControl, View } from "react-native";
+import { ActivityIndicator, RefreshControl, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { TabView, type TabBarProps } from "react-native-tab-view";
 
@@ -40,13 +42,12 @@ type TicketItemEntry = { type: "item"; ticket: MemberTicketSummaryResponse };
 type TicketHistoryEntry =
     { type: "header"; group: TicketHistoryGroup; count: number; isFirst: boolean } | TicketItemEntry;
 
-const ticketItemEntries = new WeakMap<MemberTicketSummaryResponse, TicketItemEntry>();
 const ticketHistoryKeyExtractor = (entry: TicketHistoryEntry) =>
     entry.type === "header" ? `group:${entry.group}` : String(entry.ticket.id);
 const getTicketHistoryItemType = (entry: TicketHistoryEntry) => entry.type;
 const TICKET_HISTORY_LIST_CONTENT_STYLE = {
-    paddingTop: 12,
-    paddingBottom: 40,
+    paddingTop: 16,
+    paddingBottom: 24,
 } as const;
 
 function TicketHistorySeparator({ leadingItem }: { leadingItem: TicketHistoryEntry }) {
@@ -107,7 +108,7 @@ export default function TicketHistoryScreen() {
     );
 
     return (
-        <Screen scroll={false} bottomPadding={16}>
+        <Screen scroll={false} bottomPadding={0}>
             <TabView
                 animationEnabled={!reducedMotion}
                 navigationState={{ index: activeIndex, routes }}
@@ -131,9 +132,10 @@ const TicketHistoryTabScene = memo(function TicketHistoryTabScene({
     onShowAll: () => void;
 }) {
     const { t } = useTranslation();
+    const { colors } = useTheme();
     const router = useRouter();
     const queryClient = useQueryClient();
-    const { runWithNavigationLock } = useNavigationLock();
+    const { isLocked, runWithNavigationLock } = useNavigationLock();
     const dayClock = useDayClock();
     const todayKey = formatDateForAPI(dayClock);
 
@@ -148,6 +150,7 @@ const TicketHistoryTabScene = memo(function TicketHistoryTabScene({
         hasNextPage,
         isFetchingNextPage,
         isFetchNextPageError,
+        fetchStatus,
     } = useMemberTickets({ history: filter === "all" ? undefined : filter }, isActive);
 
     const { refreshing: isPullRefreshing, onRefresh: handlePullRefresh } = usePullToRefresh(() =>
@@ -155,14 +158,7 @@ const TicketHistoryTabScene = memo(function TicketHistoryTabScene({
     );
 
     const entries = useMemo(() => {
-        const ticketEntries = (data?.items ?? []).map((ticket) => {
-            let entry = ticketItemEntries.get(ticket);
-            if (!entry) {
-                entry = { type: "item", ticket };
-                ticketItemEntries.set(ticket, entry);
-            }
-            return entry;
-        });
+        const ticketEntries = (data?.items ?? []).map<TicketItemEntry>((ticket) => ({ type: "item", ticket }));
         if (filter !== "all") {
             return ticketEntries;
         }
@@ -193,10 +189,10 @@ const TicketHistoryTabScene = memo(function TicketHistoryTabScene({
     }, [data?.items, filter]);
 
     const handleFetchNextPage = useCallback(() => {
-        if (hasNextPage && !isFetching) {
+        if (hasNextPage && !isFetching && !isPullRefreshing) {
             void fetchNextPage({ cancelRefetch: false });
         }
-    }, [fetchNextPage, hasNextPage, isFetching]);
+    }, [fetchNextPage, hasNextPage, isFetching, isPullRefreshing]);
 
     const handleEndReached = useCallback(() => {
         if (!isFetchNextPageError && isActive) {
@@ -206,8 +202,8 @@ const TicketHistoryTabScene = memo(function TicketHistoryTabScene({
 
     const handleTicketPress = useCallback(
         (item: MemberTicketSummaryResponse) => {
-            void queryClient.prefetchQuery(getMemberTicketByIdQueryOptions(item.id));
             runWithNavigationLock(() => {
+                void queryClient.prefetchQuery(getMemberTicketByIdQueryOptions(item.id));
                 router.push({
                     pathname: "/tickets/[id]",
                     params: { id: String(item.id) },
@@ -220,11 +216,20 @@ const TicketHistoryTabScene = memo(function TicketHistoryTabScene({
     const renderTicket: ListRenderItem<TicketHistoryEntry> = useCallback(
         ({ item }) =>
             item.type === "header" ? (
-                <TicketSectionHeader group={item.group} count={item.count} isFirst={item.isFirst} />
+                <TicketSectionHeader
+                    group={item.group}
+                    count={hasNextPage ? undefined : item.count}
+                    isFirst={item.isFirst}
+                />
             ) : (
-                <TicketHistoryCard item={item.ticket} todayKey={todayKey} onPress={handleTicketPress} />
+                <TicketHistoryCard
+                    item={item.ticket}
+                    todayKey={todayKey}
+                    disabled={isLocked}
+                    onPress={handleTicketPress}
+                />
             ),
-        [handleTicketPress, todayKey],
+        [handleTicketPress, hasNextPage, isLocked, todayKey],
     );
 
     const emptyCopy =
@@ -243,16 +248,18 @@ const TicketHistoryTabScene = memo(function TicketHistoryTabScene({
                     message: t("tickets.emptyHistoryMessage"),
                 };
 
-    if (isLoading) {
+    const cannotFinish = fetchStatus === "paused" || isError;
+
+    if (isLoading || (!data && !cannotFinish)) {
         return <TicketHistorySkeletonList grouped={filter === "all"} />;
     }
 
-    if (isError && !data) {
+    if (!data && cannotFinish) {
         return (
             <StateList refreshing={isPullRefreshing} onRefresh={handlePullRefresh}>
                 <ErrorState
                     title={t("tickets.loadError")}
-                    message={t("common.pullToRefreshAndTryAgain")}
+                    message={t(fetchStatus === "paused" ? "common.offlineMessage" : "common.pullToRefreshAndTryAgain")}
                     actionLabel={isRefetching ? t("common.refreshing") : t("common.refreshTryAgain")}
                     actionPending={isRefetching || isPullRefreshing}
                     onAction={handlePullRefresh}
@@ -278,7 +285,7 @@ const TicketHistoryTabScene = memo(function TicketHistoryTabScene({
     return (
         <FlashList
             data={entries}
-            extraData={todayKey}
+            extraData={`${todayKey}:${isLocked}`}
             keyExtractor={ticketHistoryKeyExtractor}
             getItemType={getTicketHistoryItemType}
             renderItem={renderTicket}
@@ -291,11 +298,11 @@ const TicketHistoryTabScene = memo(function TicketHistoryTabScene({
             ListFooterComponent={
                 isFetchingNextPage ? (
                     <View className="py-3">
-                        <TicketHistoryCardSkeleton />
+                        <ActivityIndicator color={colors.primary} accessibilityLabel={t("common.loading")} />
                     </View>
                 ) : isFetchNextPageError ? (
                     <ListRetryFooter
-                        disabled={isFetching || isFetchingNextPage}
+                        disabled={isFetching || isFetchingNextPage || isPullRefreshing}
                         busy={isFetchingNextPage}
                         onRetry={handleFetchNextPage}
                     />
@@ -311,64 +318,40 @@ function TicketSectionHeader({
     isFirst,
 }: {
     group: TicketHistoryGroup;
-    count: number;
+    count?: number;
     isFirst: boolean;
 }) {
     const { t } = useTranslation();
 
     return (
-        <View
-            className={
-                isFirst
-                    ? "flex-row items-baseline justify-between gap-2 px-0.5 pb-2.5 pt-1"
-                    : "flex-row items-baseline justify-between gap-2 px-0.5 pb-2.5 pt-3.5"
-            }
-        >
+        <View className={cn("flex-row flex-wrap items-baseline justify-between gap-2 pb-2", !isFirst && "pt-3")}>
             <AppText
                 variant="label"
-                numberOfLines={1}
-                style={{ flex: 1, minWidth: 0 }}
-                textStyle={{ fontWeight: "700" }}
+                color="mutedForeground"
+                accessibilityRole="header"
+                className="min-w-0 flex-1"
+                textStyle={{ fontWeight: "600" }}
             >
                 {t(TICKET_HISTORY_GROUP_TITLES[group])}
             </AppText>
-            <AppText variant="caption" color="mutedForeground" wrap={false} numberOfLines={1} tabular>
-                {t("tickets.count", { count })}
-            </AppText>
+            {count !== undefined ? (
+                <AppText variant="caption" color="mutedForeground" tabular>
+                    {t("tickets.count", { count })}
+                </AppText>
+            ) : null}
         </View>
     );
 }
 
 function TicketHistorySkeletonList({ grouped }: { grouped: boolean }) {
-    if (!grouped) {
-        return (
-            <View className="flex-1 gap-3 overflow-hidden pt-3">
-                {Array.from({ length: 6 }, (_, index) => (
-                    <TicketHistoryCardSkeleton key={index} />
-                ))}
-            </View>
-        );
-    }
-
     return (
-        <View className="flex-1 gap-3 overflow-hidden pt-3">
-            <View className="gap-2.5">
-                <View className="flex-row items-center justify-between px-0.5 pt-1">
-                    <Skeleton className="h-4 w-16 rounded-full" />
-                    <Skeleton className="h-3.5 w-16 rounded-full" />
-                </View>
-                <TicketHistoryCardSkeleton />
-            </View>
-            <TicketHistoryCardSkeleton />
-            <View className="gap-2.5">
-                <View className="flex-row items-center justify-between px-0.5 pt-3.5">
-                    <Skeleton className="h-4 w-14 rounded-full" />
-                    <Skeleton className="h-3.5 w-16 rounded-full" />
-                </View>
-                <TicketHistoryCardSkeleton />
-            </View>
-            <TicketHistoryCardSkeleton />
-            <TicketHistoryCardSkeleton />
+        <View className="flex-1 gap-3 overflow-hidden pt-4">
+            {Array.from({ length: 6 }, (_, index) => (
+                <Fragment key={index}>
+                    {grouped && (index === 0 || index === 3) ? <Skeleton className="h-4 w-24 rounded-md" /> : null}
+                    <TicketHistoryCardSkeleton />
+                </Fragment>
+            ))}
         </View>
     );
 }

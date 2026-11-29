@@ -17,5 +17,6 @@ export * from "./components/SwipeableTabBar";
 
 export * from "./utils/cn";
 export * from "./utils/haptics";
+export * from "./utils/radius";
 export * from "./utils/theme";
 export * from "./utils/ticket-type";

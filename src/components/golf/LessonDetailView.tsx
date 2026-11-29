@@ -259,7 +259,7 @@ export function LessonDetailView({
                                         accessibilityLabel={title}
                                         disabled={!url}
                                         haptic={url ? "selection" : false}
-                                        className="min-h-16 flex-row items-center gap-3 rounded-lg px-4 py-3.5 active:bg-surface"
+                                        className="min-h-16 flex-row items-center gap-3 rounded-none px-4 py-3.5 active:bg-surface"
                                         onPress={
                                             url
                                                 ? () => {
@@ -337,7 +337,7 @@ function SessionRow({
             accessibilityRole="button"
             accessibilityLabel={getSessionTitle(session)}
             haptic="selection"
-            className="min-h-16 flex-row items-center gap-3 rounded-lg px-4 py-3.5 active:bg-surface"
+            className="min-h-16 flex-row items-center gap-3 rounded-none px-4 py-3.5 active:bg-surface"
             onPress={onPress}
         >
             <View
@@ -414,7 +414,7 @@ function HomeworkRow({ homework, onPress }: { homework: MemberHomeworkSummaryRes
             accessibilityRole="button"
             accessibilityLabel={`${getHomeworkTitle(homework)}, ${statusLabel}`}
             haptic="selection"
-            className="min-h-16 flex-row items-center gap-3 rounded-lg px-4 py-3.5 active:bg-surface"
+            className="min-h-16 flex-row items-center gap-3 rounded-none px-4 py-3.5 active:bg-surface"
             onPress={onPress}
         >
             <View
@@ -529,8 +529,8 @@ function LessonDetailSkeleton() {
         <>
             <View className="gap-3">
                 <Skeleton className="h-6 w-20 rounded-md" />
-                <Skeleton className="h-7 w-4/5 rounded-lg" />
-                <Skeleton className="h-10 w-full rounded-lg" />
+                <Skeleton className="h-7 w-4/5 rounded-md" />
+                <Skeleton className="h-10 w-full rounded-md" />
                 <Skeleton className="h-1.5 w-full rounded-full" />
             </View>
 

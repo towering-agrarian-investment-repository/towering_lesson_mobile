@@ -136,7 +136,12 @@ test("switching bay packages isolates cached availability, hides other packages,
     const { hooks } = availability((endpoint) => {
         const ticketId = Number(new URL(endpoint, "https://example.invalid").searchParams.get("ticketId"));
         requests.push(ticketId);
-        const response = { data: [{ id: ticketId, totalReservableBaySlots: ticketId }] };
+        const response = {
+            data: [
+                { id: ticketId, totalReservableBaySlots: ticketId },
+                { id: 1, totalReservableBaySlots: 0 },
+            ],
+        };
         if (ticketId === delayedTicket) {
             return new Promise((resolve) => {
                 finishRequest = () => resolve(response);
@@ -150,7 +155,7 @@ test("switching bay packages isolates cached availability, hides other packages,
     const unsubscribe = observer.subscribe(() => {});
     try {
         await flush();
-        assert.equal(observer.getCurrentResult().data.data[0].id, 123);
+        assert.deepEqual(observer.getCurrentResult().data.data, [{ id: 123, totalReservableBaySlots: 123 }]);
 
         delayedTicket = 456;
         observer.setOptions(options(456));

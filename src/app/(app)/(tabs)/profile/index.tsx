@@ -7,15 +7,19 @@ import {
     ProfileSchoolInfoSection,
     ProfileSettingsSection,
 } from "@/components/golf/profile/ProfileSections";
-import { ProfileSignOutButton } from "@/components/golf/profile/ProfileSignOutButton";
+import {
+    LanguagePreferenceSheet,
+    PrimaryColorPreferenceSheet,
+    ThemePreferenceSheet,
+} from "@/components/golf/profile/ProfilePreferenceSheet";
 import { ProfileSignOutSheet } from "@/components/golf/profile/ProfileSignOutSheet";
 import { ProfileSkeleton } from "@/components/golf/profile/ProfileSkeleton";
 import { ProfileUpdateBanner } from "@/components/golf/profile/ProfileUpdateBanner";
 import { ProfileVersionFooter } from "@/components/golf/profile/ProfileVersionFooter";
-import { ErrorState, ImageViewerModal, Screen, triggerImpactHaptic } from "@/design-system";
+import { ActionButton, ErrorState, ImageViewerModal, Screen, triggerImpactHaptic } from "@/design-system";
 import { showAppToast } from "@/design-system/components/AppToast";
-import { resolveLanguage, setAppLanguage, type AppLanguage } from "@/i18n";
 import { useMemberLessonLogCount } from "@/lib/hook/useLessonLog";
+import { useMemberGroups } from "@/lib/hook/useMemberLessonFlow";
 import { usePullToRefresh } from "@/lib/hook/usePullToRefresh";
 import { useGetMemberProfile } from "@/lib/hook/useUser";
 import { signOut } from "@/service/auth";
@@ -27,7 +31,7 @@ import { useTranslation } from "react-i18next";
 import { RefreshControl, View, type ScrollViewInstance } from "react-native";
 
 export default function ProfileScreen() {
-    const { i18n, t } = useTranslation();
+    const { t } = useTranslation();
     const queryClient = useQueryClient();
     const [isSigningOut, setIsSigningOut] = useState(false);
     const [isSignOutSheetVisible, setIsSignOutSheetVisible] = useState(false);
@@ -35,7 +39,7 @@ export default function ProfileScreen() {
     const signOutLocked = useRef(false);
     const scrollRef = useRef<ScrollViewInstance>(null);
     useScrollToTop(scrollRef);
-    const [isChangingLanguage, setIsChangingLanguage] = useState(false);
+    const [activePreference, setActivePreference] = useState<"language" | "theme" | "primaryColor" | null>(null);
 
     const isFocused = useIsFocused();
     const [hasVisited, setHasVisited] = useState(false);
@@ -49,8 +53,13 @@ export default function ProfileScreen() {
     const { data: lessonLogCountResponse, refetch: refetchLessonLogCount } = useMemberLessonLogCount(
         isFocused || hasVisited,
     );
+    const { data: groupsResponse, refetch: refetchGroups } = useMemberGroups(isFocused || hasVisited);
     const { refreshing: isPullRefreshing, onRefresh: handlePullRefresh } = usePullToRefresh(() =>
-        Promise.all([refetch({ cancelRefetch: false }), refetchLessonLogCount({ cancelRefetch: false })]),
+        Promise.all([
+            refetch({ cancelRefetch: false }),
+            refetchLessonLogCount({ cancelRefetch: false }),
+            refetchGroups({ cancelRefetch: false }),
+        ]),
     );
 
     const member = memberResponse?.data;
@@ -88,96 +97,78 @@ export default function ProfileScreen() {
         if (!signOutLocked.current) setIsSignOutSheetVisible(false);
     };
 
-    const handleLanguageChange = async (nextLanguage: AppLanguage) => {
-        if (isChangingLanguage) {
-            return;
-        }
-
-        setIsChangingLanguage(true);
-
-        try {
-            await setAppLanguage(nextLanguage);
-        } catch {
-            showAppToast({
-                message: t("common.requestError"),
-                type: "error",
-            });
-        } finally {
-            setIsChangingLanguage(false);
-        }
-    };
-
-    if (isLoading) {
-        return (
-            <Screen scrollRef={scrollRef} bottomSafeArea={process.env.EXPO_OS === "ios"} contentClassName="gap-6">
-                <ProfileSkeleton />
-            </Screen>
-        );
-    }
-
-    if (isError && !memberResponse) {
-        return (
-            <Screen
-                scrollRef={scrollRef}
-                contentClassName="grow"
-                bottomPadding={16}
-                bottomSafeArea={process.env.EXPO_OS === "ios"}
-                refreshControl={<RefreshControl refreshing={isPullRefreshing} onRefresh={handlePullRefresh} />}
-            >
-                <ErrorState
-                    title={t("home.couldNotLoadProfile")}
-                    message={t("home.checkConnection")}
-                    actionLabel={isRefetching ? t("common.refreshing") : t("common.refreshTryAgain")}
-                    actionPending={isRefetching || isPullRefreshing}
-                    onAction={handlePullRefresh}
-                />
-            </Screen>
-        );
-    }
+    const closePreferenceSheet = () => setActivePreference(null);
+    const hasLoadError = isError && !memberResponse;
 
     return (
         <>
             <Screen
                 scrollRef={scrollRef}
+                contentClassName={isLoading ? "gap-6" : hasLoadError ? "grow" : undefined}
+                bottomPadding={hasLoadError ? 16 : 24}
                 bottomSafeArea={process.env.EXPO_OS === "ios"}
-                refreshControl={<RefreshControl refreshing={isPullRefreshing} onRefresh={handlePullRefresh} />}
+                refreshControl={
+                    isLoading ? undefined : (
+                        <RefreshControl refreshing={isPullRefreshing} onRefresh={handlePullRefresh} />
+                    )
+                }
             >
-                <View className="flex-col">
-                    <ProfileHeader
-                        name={member?.name}
-                        checkinNumber={member?.checkinNumber}
-                        imageUrl={member?.profileImage}
-                        onImagePress={() => setIsImageViewerVisible(true)}
+                {isLoading ? (
+                    <ProfileSkeleton />
+                ) : hasLoadError ? (
+                    <ErrorState
+                        title={t("home.couldNotLoadProfile")}
+                        message={t("home.checkConnection")}
+                        actionLabel={isRefetching ? t("common.refreshing") : t("common.refreshTryAgain")}
+                        actionPending={isRefetching || isPullRefreshing}
+                        onAction={handlePullRefresh}
                     />
-                    <ProfileUpdateBanner />
-                    <View className="gap-6 pt-6">
-                        <View className="gap-6">
-                            <ProfilePersonalRecordSection lessonLogCount={lessonLogCountResponse?.data} />
+                ) : (
+                    <View className="gap-6">
+                        <ProfileHeader
+                            name={member?.name}
+                            checkinNumber={member?.checkinNumber}
+                            imageUrl={member?.profileImage}
+                            onImagePress={() => setIsImageViewerVisible(true)}
+                        />
+                        <ProfileUpdateBanner />
+                        <ProfilePersonalRecordSection
+                            lessonLogCount={lessonLogCountResponse?.data}
+                            hasGroups={Boolean(groupsResponse?.data.length)}
+                        />
 
-                            <ProfileGeneralInfoSection member={member} />
+                        <ProfileGeneralInfoSection member={member} />
 
-                            <ProfileSchoolInfoSection member={member} />
+                        <ProfileSchoolInfoSection member={member} />
 
-                            <ProfileParentsSection parents={member?.parents} />
-                        </View>
-                        <View>
-                            <View className="gap-6">
-                                <ProfileSettingsSection
-                                    currentLanguage={resolveLanguage(i18n.resolvedLanguage || i18n.language)}
-                                    isChangingLanguage={isChangingLanguage}
-                                    onChangeLanguage={handleLanguageChange}
-                                />
+                        <ProfileParentsSection parents={member?.parents} />
+                        <ProfileSettingsSection onLanguagePress={() => setActivePreference("language")} />
 
-                                <ProfileAppearanceSection />
+                        <ProfileAppearanceSection
+                            onThemePress={() => setActivePreference("theme")}
+                            onPrimaryColorPress={() => setActivePreference("primaryColor")}
+                        />
 
-                                <ProfileSignOutButton isSigningOut={isSigningOut} onPress={confirmSignOut} />
-                            </View>
-
+                        <View className="gap-4">
+                            <ActionButton
+                                label={isSigningOut ? t("profile.loggingOut") : t("profile.logOut")}
+                                tone="danger"
+                                appearance="outlined"
+                                loading={isSigningOut}
+                                onPress={confirmSignOut}
+                            />
                             <ProfileVersionFooter />
                         </View>
                     </View>
-                </View>
+                )}
             </Screen>
+
+            <LanguagePreferenceSheet isPresented={activePreference === "language"} onDismiss={closePreferenceSheet} />
+            <ThemePreferenceSheet isPresented={activePreference === "theme"} onDismiss={closePreferenceSheet} />
+            <PrimaryColorPreferenceSheet
+                isPresented={activePreference === "primaryColor"}
+                onDismiss={closePreferenceSheet}
+            />
 
             <ImageViewerModal
                 visible={isImageViewerVisible}

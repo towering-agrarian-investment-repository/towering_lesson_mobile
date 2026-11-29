@@ -60,9 +60,10 @@ export function getMemberHomeworkByIdQueryOptions(homeworkId: number) {
     };
 }
 
-export function useMemberGroups() {
+export function useMemberGroups(enabled = true) {
     return useQuery({
         ...getMemberGroupsQueryOptions(),
+        enabled,
         staleTime: 60_000,
     });
 }

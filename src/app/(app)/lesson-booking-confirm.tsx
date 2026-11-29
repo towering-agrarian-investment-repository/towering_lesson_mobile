@@ -22,6 +22,7 @@ import { useMemberTicketById } from "@/lib/hook/useTicket";
 import { showAppToast } from "@/design-system/components/AppToast";
 import { getLessonSlotDisplayName, getLessonSpotsLeft, isGroupLessonSlot } from "@/utils/lesson-slot";
 import { getTicketPausePeriods, isTicketDatePaused } from "@/utils/ticket-pause";
+import { getTicketBookingBlockedMessage } from "@/utils/ticket-booking";
 import { formatDateForAPI, formatDateMedium, formatDateShort, formatTimeRange } from "@/utils/time-helper";
 import { useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
@@ -246,7 +247,7 @@ export default function LessonBookingConfirmScreen() {
     const disabledReason = isRefundedTicket
         ? t("tickets.statuses.refunded")
         : ticket && !canUseTicket
-          ? t("tickets.bookingUnavailable")
+          ? getTicketBookingBlockedMessage(ticket, t)
           : isSelectedSlotAlreadyBooked
             ? t("booking.alreadyBooked")
             : isSelectedSlotUnavailable

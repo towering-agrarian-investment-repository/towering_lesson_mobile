@@ -10,15 +10,26 @@ const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS },
 }).outputText;
 
-function loadTypography(platform = "ios") {
+function loadTypographyModule(platform = "ios") {
     const context = { exports: {}, process: { env: { EXPO_OS: platform } } };
     vm.runInNewContext(compiled, context);
-    return context.exports.typography;
+    return context.exports;
 }
+
+function loadTypography(platform = "ios") {
+    return loadTypographyModule(platform).typography;
+}
+
+const FAMILY_BY_WEIGHT = {
+    400: "Inter-Regular",
+    500: "Inter-Medium",
+    600: "Inter-SemiBold",
+    700: "Inter-Bold",
+};
 
 test("the shared type ramp stays integer, ordered and readable", () => {
     const typography = loadTypography();
-    const expectedOrder = ["h1", "h2", "h3", "subtitle", "body", "label", "subtext", "caption", "badge"];
+    const expectedOrder = ["balance", "h1", "h2", "h3", "subtitle", "body", "label", "subtext", "caption", "badge"];
 
     assert.deepEqual(Object.keys(typography), expectedOrder, "the token set is deliberate");
 
@@ -30,12 +41,38 @@ test("the shared type ramp stays integer, ordered and readable", () => {
         assert.ok(token.fontSize >= 12, `${name}.fontSize respects the 12pt floor`);
         assert.ok(token.lineHeight >= token.fontSize, `${name}.lineHeight leaves room for descenders`);
         assert.ok(
-            ["400", "600", "700"].includes(token.fontWeight),
+            ["400", "500", "600", "700"].includes(token.fontWeight),
             `${name}.fontWeight stays in the supported weights`,
         );
+        assert.equal(
+            token.fontFamily,
+            FAMILY_BY_WEIGHT[token.fontWeight],
+            `${name}.fontFamily matches its declared weight`,
+        );
+        if (name !== "balance") {
+            assert.ok(
+                token.lineHeight >= token.fontSize * 1.4,
+                `${name}.lineHeight leaves room for Khmer and CJK ascenders and descenders`,
+            );
+        }
         assert.ok(token.fontSize <= previousFontSize, `${name} does not outgrow the token above it`);
         previousFontSize = token.fontSize;
     }
+});
+
+test("font weight resolution maps the four supported weights to their Inter faces", () => {
+    const { getFontFamily } = loadTypographyModule();
+
+    for (const [weight, family] of Object.entries(FAMILY_BY_WEIGHT)) {
+        assert.equal(getFontFamily(weight), family);
+        assert.equal(getFontFamily(Number(weight)), family);
+    }
+
+    assert.equal(getFontFamily("normal"), "Inter-Regular");
+    assert.equal(getFontFamily("bold"), "Inter-Bold");
+    assert.equal(getFontFamily("550"), "Inter-Medium");
+    assert.equal(getFontFamily(650), "Inter-SemiBold");
+    assert.equal(getFontFamily(), "Inter-Regular");
 });
 
 test("migrated screens and forms keep font sizes in the shared type ramp", () => {

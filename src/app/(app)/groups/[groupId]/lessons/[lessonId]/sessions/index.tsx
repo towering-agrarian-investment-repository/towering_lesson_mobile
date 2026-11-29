@@ -30,7 +30,7 @@ export default function GroupLessonSessionsScreen() {
             <Screen contentClassName="gap-6">
                 <Skeleton className="h-28 w-full rounded-2xl" />
                 <Skeleton className="h-24 w-full rounded-2xl" />
-                <Skeleton className="h-16 w-full rounded-xl" />
+                <Skeleton className="h-16 w-full rounded-2xl" />
             </Screen>
         );
     }

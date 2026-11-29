@@ -5,6 +5,11 @@
 @import "nativewind/theme";
 
 @theme inline {
+    --radius-md: 6px;
+    --radius-xl: 12px;
+    --radius-2xl: 16px;
+    --radius-3xl: 24px;
+
     --color-background: var(--background);
     --color-foreground: var(--foreground);
     --color-surface: var(--surface);

@@ -1,52 +1,51 @@
-import ReservationCard, { ReservationCardSkeleton } from "@/components/golf/ReservationCard";
-import { TicketTypeIcon } from "@/components/golf/TicketTypeIcon";
-import TitleSectionWithBadge from "@/components/golf/TitleSectionWithBadge";
+import ReservationRow, { ReservationRowSkeleton } from "@/components/golf/ReservationRow";
+import { TicketPausePeriods } from "@/components/golf/TicketPausePeriods";
 import {
     ActionButton,
-    Badge,
     cn,
     CompactEmptyState,
-    Divider,
     EmptyState,
     ErrorState,
     Screen,
     Skeleton,
+    SwipeableTabBar,
 } from "@/design-system";
 import { AppText } from "@/design-system/components/AppText";
+import { formatTicketTypeLabel, isBookableTicketType } from "@/design-system/utils/ticket-type";
 import { useTheme } from "@/design-system/utils/theme";
-import { formatTicketTypeLabel, getTicketTypeTone } from "@/design-system/utils/ticket-type";
+import { getTicketBookingBlockedMessage } from "@/utils/ticket-booking";
+import Info from "lucide-react-native/icons/info";
 import { prefetchTicketAvailability } from "@/lib/booking/prefetchTicketAvailability";
 import { useNavigationLock } from "@/lib/hook/useNavigationLock";
 import { usePullToRefresh } from "@/lib/hook/usePullToRefresh";
 import { useMemberTicketById } from "@/lib/hook/useTicket";
 import type { MemberReservationSummaryResponse } from "@/types/member-reservation";
-import type { MemberTicketDetailResponse, MemberTicketPauseResponse } from "@/types/member-ticket";
+import type { MemberTicketDetailResponse } from "@/types/member-ticket";
 import { getTicketStatusGroup, getTicketStatusLabel, getTicketStatusTone } from "@/utils/status-tone";
 import { getTicketPausePeriods, isTicketDatePaused } from "@/utils/ticket-pause";
-import { formatDateForAPI, formatDateForDisplay, formatDateWeekdayYear } from "@/utils/time-helper";
+import { formatDateDotted, formatDateForAPI } from "@/utils/time-helper";
 import { toAppTimeZoneDate } from "@/utils/timezone";
 import { useQueryClient } from "@tanstack/react-query";
 import { differenceInCalendarDays } from "date-fns/differenceInCalendarDays";
-import { useDayClock } from "@/lib/hook/useMinuteClock";
+import { addDays } from "date-fns/addDays";
+import { useMinuteClock } from "@/lib/hook/useMinuteClock";
 import { getMemberReservationDetailQueryOptions } from "@/lib/hook/useReservation";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, RefreshControl, View } from "react-native";
-import Animated, { useReducedMotion } from "react-native-reanimated";
-import { motionCssEase, motionDuration } from "@/design-system/utils/motion";
+import { FlatList, RefreshControl, ScrollView, View } from "react-native";
+import { TabView, type TabBarProps } from "react-native-tab-view";
+import { useReducedMotion } from "react-native-reanimated";
 
-const PROGRESS_EASING = motionCssEase;
+type ReservationRoute = { key: "upcoming" | "past"; title: string };
 
 const reservationKeyExtractor = (item: MemberReservationSummaryResponse) => `${item.reservationType}:${item.id}`;
 const RESERVATION_LIST_CONTENT_STYLE = {
     flexGrow: 1,
-    paddingBottom: 32,
+    paddingBottom: 24,
 } as const;
-
-function ReservationSeparator() {
-    return <View className="h-3" />;
-}
+const EMPTY_RESERVATION_LIST_CONTENT_STYLE = { flexGrow: 1 } as const;
+const CONTINUOUS_BAR_MIN_TOTAL = 50;
 
 function getDaysLeftCount(endDate: string | null, isActive: boolean, referenceTime: number) {
     if (!isActive || !endDate) return null;
@@ -59,12 +58,15 @@ function getDaysLeftCount(endDate: string | null, isActive: boolean, referenceTi
 
 export default function TicketDetailScreen() {
     const { t } = useTranslation();
+    const { colors } = useTheme();
     const { id } = useLocalSearchParams<{ id: string }>();
     const isFocused = useIsFocused();
     const router = useRouter();
     const queryClient = useQueryClient();
     const { isLocked, runWithNavigationLock } = useNavigationLock();
-    const referenceTime = useDayClock();
+    const referenceTime = useMinuteClock(isFocused);
+    const [reservationIndex, setReservationIndex] = useState(0);
+    const reducedMotion = useReducedMotion();
 
     const parsedId = id ? Number(id) : undefined;
     const ticketId = parsedId != null && Number.isSafeInteger(parsedId) && parsedId > 0 ? parsedId : undefined;
@@ -85,13 +87,20 @@ export default function TicketDetailScreen() {
 
     const reservations = useMemo(() => ticket?.reservations ?? [], [ticket?.reservations]);
 
-    const dateCounts = useMemo(() => {
-        const counts = new Map<string, number>();
+    const reservationsByPeriod = useMemo(() => {
+        const upcoming: MemberReservationSummaryResponse[] = [];
+        const past: MemberReservationSummaryResponse[] = [];
         for (const reservation of reservations) {
-            counts.set(reservation.reservationDate, (counts.get(reservation.reservationDate) ?? 0) + 1);
+            const status = reservation.reservationStatus.toUpperCase().replaceAll("-", "_");
+            const isUpcoming =
+                (status === "RESERVED" || status === "CHECKED_IN") &&
+                new Date(reservation.endTime).getTime() > referenceTime;
+            (isUpcoming ? upcoming : past).push(reservation);
         }
-        return counts;
-    }, [reservations]);
+        upcoming.sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime));
+        past.sort((a, b) => Date.parse(b.startTime) - Date.parse(a.startTime));
+        return { upcoming, past };
+    }, [referenceTime, reservations]);
 
     const handleReservationPress = useCallback(
         (reservation: MemberReservationSummaryResponse) => {
@@ -127,68 +136,109 @@ export default function TicketDetailScreen() {
     }, [canBook, isLocked, queryClient, router, runWithNavigationLock, ticket]);
 
     const renderReservationItem = useCallback(
-        ({ item, index }: { item: MemberReservationSummaryResponse; index: number }) => (
-            <View className="gap-2.5">
-                {index === 0 || reservations[index - 1].reservationDate !== item.reservationDate ? (
-                    <ReservationDateHeader
-                        startTime={item.startTime}
-                        count={dateCounts.get(item.reservationDate) ?? 1}
-                        isFirst={index === 0}
-                    />
-                ) : null}
-                <ReservationCard reservation={item} animate={isFocused} onPress={handleReservationPress} />
-            </View>
+        ({ item }: { item: MemberReservationSummaryResponse }) => (
+            <ReservationRow reservation={item} disabled={isLocked} onPress={handleReservationPress} />
         ),
-        [dateCounts, handleReservationPress, isFocused, reservations],
+        [handleReservationPress, isLocked],
     );
 
+    const reservationRoutes = useMemo<ReservationRoute[]>(
+        () =>
+            (["upcoming", "past"] as const).map((key) => ({
+                key,
+                title: `${t(`reservations.period.${key}`)} ${reservationsByPeriod[key].length}`,
+            })),
+        [reservationsByPeriod, t],
+    );
+
+    const renderReservationScene = useCallback(
+        ({ route }: { route: ReservationRoute }) => (
+            <FlatList
+                className="flex-1"
+                data={reservationsByPeriod[route.key]}
+                keyExtractor={reservationKeyExtractor}
+                renderItem={renderReservationItem}
+                refreshControl={<RefreshControl refreshing={isPullRefreshing} onRefresh={handlePullRefresh} />}
+                contentContainerStyle={
+                    reservationsByPeriod[route.key].length === 0
+                        ? EMPTY_RESERVATION_LIST_CONTENT_STYLE
+                        : RESERVATION_LIST_CONTENT_STYLE
+                }
+                showsVerticalScrollIndicator={false}
+                scrollsToTop={route.key === reservationRoutes[reservationIndex].key}
+                ListEmptyComponent={
+                    isPlaceholderData && ticket?.reservations === undefined ? (
+                        <View
+                            className="gap-2.5"
+                            accessibilityLiveRegion="polite"
+                            accessibilityLabel={t("tickets.loadingReservations")}
+                        >
+                            <ReservationRowSkeleton />
+                            <ReservationRowSkeleton />
+                        </View>
+                    ) : (
+                        <View className="grow justify-center">
+                            <CompactEmptyState
+                                title={t(
+                                    route.key === "upcoming"
+                                        ? "reservations.noUpcomingReservationsTitle"
+                                        : "reservations.noPastReservationsTitle",
+                                )}
+                            />
+                        </View>
+                    )
+                }
+            />
+        ),
+        [
+            reservationsByPeriod,
+            renderReservationItem,
+            isPullRefreshing,
+            handlePullRefresh,
+            reservationRoutes,
+            reservationIndex,
+            isPlaceholderData,
+            ticket?.reservations,
+            t,
+        ],
+    );
+
+    const renderReservationTabBar = useCallback(
+        (props: TabBarProps<ReservationRoute>) => (
+            <SwipeableTabBar {...props} variant="underline" onTabPress={setReservationIndex} />
+        ),
+        [],
+    );
     if (isLoading && !ticket) {
         return (
             <Screen contentClassName="gap-6">
                 <View className="gap-5">
-                    <View className="gap-2.5">
-                        <View className="flex-row items-center justify-between gap-2">
-                            <View className="flex-row items-center gap-2">
-                                <Skeleton className="h-7 w-7 rounded-lg" />
-                                <Skeleton className="h-4 w-24 rounded-full" />
-                            </View>
-                            <Skeleton className="h-6 w-16 rounded-md" />
-                        </View>
-                        <Skeleton className="h-8 w-4/5 rounded-full" />
+                    <View className="gap-2">
+                        <Skeleton className="h-6 w-3/5 rounded-md" />
+                        <Skeleton className="h-3 w-4/5 rounded-md" />
                     </View>
 
                     <View className="gap-3">
-                        <View className="flex-row gap-3">
-                            {Array.from({ length: 3 }, (_, index) => (
-                                <View key={index} className="min-w-0 flex-1 gap-1 py-1">
-                                    <Skeleton className="h-8 w-14 rounded-lg" />
-                                    <Skeleton className="h-3.5 w-16 rounded-full" />
-                                </View>
-                            ))}
+                        <View className="flex-row items-end gap-2">
+                            <Skeleton className="h-14 w-16 rounded-md" />
+                            <Skeleton className="mb-1 h-4 w-32 rounded-md" />
                         </View>
-                        <Skeleton className="h-1.5 w-full rounded-full" />
+                        <Skeleton className="h-2.5 w-full rounded-[3px]" />
+                        <View className="flex-row justify-between">
+                            <Skeleton className="h-3 w-12 rounded-md" />
+                            <Skeleton className="h-3 w-16 rounded-md" />
+                        </View>
                     </View>
-                </View>
-
-                <View>
-                    <Divider className="bg-border/70" />
-                    <View className="flex-row items-center justify-between py-3.5">
-                        <Skeleton className="h-4 w-20 rounded-full" />
-                        <Skeleton className="h-4 w-36 rounded-full" />
-                    </View>
-                    <Divider className="bg-border/70" />
-                    <View className="flex-row items-center justify-between py-3.5">
-                        <Skeleton className="h-4 w-16 rounded-full" />
-                        <Skeleton className="h-4 w-24 rounded-full" />
-                    </View>
-                    <Divider className="bg-border/70" />
                 </View>
 
                 <View className="gap-3">
-                    <Skeleton className="h-5 w-32 rounded-full" />
-                    <View className="gap-2.5">
+                    <View className="flex-row gap-6 border-b border-border py-3">
+                        <Skeleton className="h-4 w-20 rounded-md" />
+                        <Skeleton className="h-4 w-14 rounded-md" />
+                    </View>
+                    <View>
                         {Array.from({ length: 3 }, (_, index) => (
-                            <ReservationCardSkeleton key={index} />
+                            <ReservationRowSkeleton key={index} />
                         ))}
                     </View>
                 </View>
@@ -236,264 +286,234 @@ export default function TicketDetailScreen() {
     }
 
     const hasReservationHistory = ticket.type !== "LOCKER_SERVICE";
-    const reservationsCount = hasReservationHistory ? (ticket.reservations?.length ?? 0) : null;
-    const footer = canBook ? (
-        <ActionButton
-            label={t("tickets.bookWithTicket")}
-            disabled={isLocked}
-            haptic="selection"
-            onPress={handleBookPress}
-        />
-    ) : undefined;
+    const bookingBlockedMessage = getTicketBookingBlockedMessage(ticket, t);
+    const showBookingAction = canBook || isBookableTicketType(ticket.type);
+    const footer =
+        showBookingAction || bookingBlockedMessage ? (
+            <View className="gap-2">
+                {bookingBlockedMessage ? (
+                    <View className="flex-row items-center justify-center gap-1.5" accessibilityLiveRegion="polite">
+                        <Info size={14} color={colors.mutedForeground} />
+                        <AppText variant="caption" color="mutedForeground" align="center" style={{ flexShrink: 1 }}>
+                            {bookingBlockedMessage}
+                        </AppText>
+                    </View>
+                ) : null}
+                {showBookingAction ? (
+                    <ActionButton
+                        label={t("tickets.bookWithTicket")}
+                        disabled={!canBook || isLocked}
+                        disabledAppearance="muted"
+                        shape="pill"
+                        accessibilityHint={bookingBlockedMessage ?? undefined}
+                        haptic="selection"
+                        onPress={handleBookPress}
+                    />
+                ) : null}
+            </View>
+        ) : undefined;
+
+    if (!hasReservationHistory) {
+        return (
+            <Screen
+                footer={footer}
+                refreshControl={<RefreshControl refreshing={isPullRefreshing} onRefresh={handlePullRefresh} />}
+            >
+                <TicketDetailHeader ticket={ticket} referenceTime={referenceTime} />
+            </Screen>
+        );
+    }
 
     return (
-        <Screen scroll={false} footer={footer}>
-            <FlatList
-                className="flex-1"
-                data={hasReservationHistory ? reservations : undefined}
-                keyExtractor={reservationKeyExtractor}
-                renderItem={renderReservationItem}
-                ItemSeparatorComponent={ReservationSeparator}
-                refreshControl={<RefreshControl refreshing={isPullRefreshing} onRefresh={handlePullRefresh} />}
-                contentContainerStyle={RESERVATION_LIST_CONTENT_STYLE}
+        <Screen scroll={false} bottomPadding={0} footer={footer}>
+            <ScrollView
+                style={{ flexGrow: 0, flexShrink: 1 }}
                 showsVerticalScrollIndicator={false}
-                ListHeaderComponent={
-                    <TicketDetailHeader
-                        ticket={ticket}
-                        referenceTime={referenceTime}
-                        reservationsCount={reservationsCount}
-                    />
-                }
-                ListEmptyComponent={
-                    !hasReservationHistory ? undefined : isPlaceholderData && ticket.reservations === undefined ? (
-                        <View
-                            className="gap-2.5"
-                            accessibilityLiveRegion="polite"
-                            accessibilityLabel={t("tickets.loadingReservations")}
-                        >
-                            <ReservationCardSkeleton />
-                            <ReservationCardSkeleton />
-                        </View>
-                    ) : (
-                        <CompactEmptyState title={t("tickets.noReservationsYet")} />
-                    )
-                }
-            />
+                scrollsToTop={false}
+                refreshControl={<RefreshControl refreshing={isPullRefreshing} onRefresh={handlePullRefresh} />}
+            >
+                <TicketDetailHeader ticket={ticket} referenceTime={referenceTime} />
+            </ScrollView>
+            <View className="min-h-40 flex-1">
+                <TabView
+                    animationEnabled={!reducedMotion}
+                    navigationState={{ index: reservationIndex, routes: reservationRoutes }}
+                    onIndexChange={setReservationIndex}
+                    renderScene={renderReservationScene}
+                    renderTabBar={renderReservationTabBar}
+                    lazy
+                    style={{ flex: 1 }}
+                />
+            </View>
         </Screen>
     );
 }
-
-function TicketDetailHeader({
-    ticket,
-    referenceTime,
-    reservationsCount,
-}: {
-    ticket: MemberTicketDetailResponse;
-    referenceTime: number;
-    reservationsCount: number | null;
-}) {
-    const { colors } = useTheme();
-    const { t } = useTranslation();
-    const reducedMotion = useReducedMotion();
-    const ticketTone = getTicketTypeTone(ticket.type);
+function TicketDetailHeader({ ticket, referenceTime }: { ticket: MemberTicketDetailResponse; referenceTime: number }) {
+    const { t, i18n } = useTranslation();
     const typeLabel = formatTicketTypeLabel(ticket.type, t);
     const isActive = getTicketStatusGroup(ticket.effectiveStatus) === "active";
     const statusTone = getTicketStatusTone(ticket.effectiveStatus);
     const statusLabel = getTicketStatusLabel(ticket.effectiveStatus, t);
-    const hasCountLimit = !ticket.isUnlimited && ticket.totalCount != null && ticket.totalCount > 0;
+    const totalCount = ticket.totalCount ?? 0;
+    const hasCountLimit = !ticket.isUnlimited && totalCount > 0;
     const remainingCount = Math.max(0, ticket.remainingCount ?? 0);
-    const remainingRatio = hasCountLimit ? Math.min(1, Math.max(0, remainingCount / ticket.totalCount!)) : 0;
+    const remainingRatio = hasCountLimit ? Math.min(1, remainingCount / totalCount) : 0;
+    const isSegmentedBar = hasCountLimit && totalCount < CONTINUOUS_BAR_MIN_TOTAL;
+    const segmentGapClassName = totalCount <= 12 ? "gap-1" : totalCount <= 25 ? "gap-0.5" : "gap-px";
+    const segmentRadiusClassName =
+        totalCount <= 12 ? "rounded-[3px]" : totalCount <= 25 ? "rounded-[2px]" : "rounded-[1px]";
+    const fillClassName = isActive ? "bg-primary" : "bg-muted-foreground";
     const daysLeftCount = getDaysLeftCount(ticket.endDate, isActive, referenceTime);
-    const todayKey = formatDateForAPI(new Date(referenceTime));
-    const activePauses = getTicketPausePeriods(ticket.pauses).filter((period) =>
-        isTicketDatePaused([period], todayKey),
-    );
+    const todayKey = formatDateForAPI(referenceTime);
+    const pausePeriods = getTicketPausePeriods(ticket.pauses);
+    const activePauses = pausePeriods.filter((period) => isTicketDatePaused([period], todayKey));
     const activePauseEndDate = activePauses.reduce((latest, { endDate }) => (endDate > latest ? endDate : latest), "");
+    const activePauseStartDate = activePauses[0]?.startDate;
     const showPauseStatus = isActive && Boolean(activePauseEndDate);
-    const validityValue = `${formatDateForDisplay(ticket.startDate) || "-"} ~ ${formatDateForDisplay(ticket.endDate) || "-"}`;
-
-    const daysLeftTone: "danger" | undefined = daysLeftCount != null && daysLeftCount <= 7 ? "danger" : undefined;
-    const stats: { value: string; label: string; isText?: boolean; tone?: "danger" | "warning" }[] = hasCountLimit
-        ? [
-              {
-                  value: String(remainingCount),
-                  label: t("tickets.statRemaining"),
-              },
-              {
-                  value: String(ticket.usedCount ?? 0),
-                  label: t("tickets.statUsed"),
-              },
-              daysLeftCount != null
-                  ? {
-                        value: String(daysLeftCount),
-                        label: t("tickets.statDaysLeft"),
-                        tone: daysLeftTone,
-                    }
-                  : {
-                        value: String(ticket.totalCount),
-                        label: t("tickets.statTotal"),
-                    },
-          ]
-        : [
-              {
-                  value: ticket.isUnlimited ? t("tickets.unlimitedShort") : t("tickets.flexibleShort"),
-                  label: t("tickets.statUsage"),
-                  isText: true,
-              },
-              {
-                  value: String(ticket.usedCount ?? 0),
-                  label: t("tickets.statUsed"),
-              },
-              ...(daysLeftCount != null
-                  ? [
-                        {
-                            value: String(daysLeftCount),
-                            label: t("tickets.statDaysLeft"),
-                            tone: daysLeftTone,
-                        },
-                    ]
-                  : []),
-          ];
-
-    const metadataRows: { label: string; value: string }[] = [
-        { label: t("tickets.validityPeriod"), value: validityValue },
-    ];
+    const pauseEnd = toAppTimeZoneDate(activePauseEndDate);
+    const resumeDate = pauseEnd ? addDays(pauseEnd, 1) : null;
+    const otherPauses = pausePeriods.filter((period) => !showPauseStatus || !isTicketDatePaused([period], todayKey));
+    const numberFormatter = new Intl.NumberFormat(i18n.resolvedLanguage ?? i18n.language);
     const isLessonTicket =
         ticket.type === "PRIVATE_LESSON" || ticket.type === "GROUP_LESSON" || ticket.type === "LESSON_PROGRAM";
-    if (isLessonTicket && ticket.coachName) {
-        metadataRows.push({
-            label: t("reservations.coachLabel"),
-            value: ticket.coachName,
-        });
-    }
-    if (!ticket.isUnlimited && ticket.onlyOnePerDay) {
-        metadataRows.push({
-            label: t("tickets.dailyLimitLabel"),
-            value: t("tickets.useOncePerDay"),
-        });
-    }
+    const dateRange = `${formatDateDotted(ticket.startDate)} – ${formatDateDotted(ticket.endDate)}`;
+    const subtitle = [
+        typeLabel,
+        ticket.endDate ? t("tickets.validUntil", { date: formatDateDotted(ticket.endDate) }) : null,
+    ]
+        .filter(Boolean)
+        .join(" · ");
 
     return (
-        <View className="gap-6 pb-4">
-            <View className="gap-5">
-                <View className="gap-2.5">
-                    <View className="flex-row items-center justify-between gap-2">
-                        <View className="min-w-0 flex-1 flex-row items-center gap-2">
-                            <View
-                                className={cn(
-                                    "h-7 w-7 shrink-0 items-center justify-center rounded-lg",
-                                    isActive ? ticketTone.badgeClassName : "bg-muted",
-                                )}
-                            >
-                                <TicketTypeIcon
-                                    type={ticket.type}
-                                    size={15}
-                                    color={isActive ? colors[ticketTone.color] : colors.mutedForeground}
-                                    strokeWidth={2.2}
-                                />
-                            </View>
-                            {typeLabel ? (
-                                <AppText
-                                    variant="subtext"
-                                    color="mutedForeground"
-                                    numberOfLines={1}
-                                    style={{ flex: 1, minWidth: 0 }}
-                                    textStyle={{ fontWeight: "600" }}
-                                >
-                                    {typeLabel}
-                                </AppText>
-                            ) : null}
-                        </View>
+        <View className="gap-5 pb-4">
+            <View className="gap-1">
+                <AppText variant="h3" textStyle={{ fontWeight: "700" }}>
+                    {ticket.name}
+                </AppText>
+                {subtitle ? (
+                    <AppText variant="caption" color="mutedForeground">
+                        {subtitle}
+                    </AppText>
+                ) : null}
+                {!isActive && statusLabel && statusLabel !== "-" ? (
+                    <View className={cn("self-start rounded-md px-2 py-1 mt-1", statusTone.className)}>
+                        <AppText variant="badge" color={statusTone.color}>
+                            {statusLabel}
+                        </AppText>
+                    </View>
+                ) : null}
+            </View>
 
-                        {!showPauseStatus && statusLabel && statusLabel !== "-" ? (
-                            <View className={cn("shrink-0 rounded-md px-2.5 py-1", statusTone.className)}>
-                                <AppText
-                                    variant="badge"
-                                    wrap={false}
-                                    color={statusTone.color}
-                                    textStyle={{ fontWeight: "600" }}
-                                >
-                                    {statusLabel}
-                                </AppText>
-                            </View>
+            <View className="gap-3">
+                <View className="flex-row flex-wrap items-baseline gap-x-2 gap-y-1">
+                    <AppText variant={hasCountLimit ? "balance" : "h1"} tabular>
+                        {hasCountLimit
+                            ? numberFormatter.format(remainingCount)
+                            : ticket.isUnlimited
+                              ? t("tickets.unlimitedShort")
+                              : t("tickets.flexibleShort")}
+                    </AppText>
+                    <AppText variant="subtext" color="mutedForeground">
+                        {hasCountLimit
+                            ? t("tickets.usesLeftOfTotal", {
+                                  count: totalCount,
+                                  total: numberFormatter.format(totalCount),
+                              })
+                            : t("tickets.statUsage")}
+                    </AppText>
+                </View>
+                {hasCountLimit ? (
+                    <View
+                        accessible
+                        accessibilityRole="progressbar"
+                        accessibilityLabel={t("tickets.statRemaining")}
+                        accessibilityValue={{
+                            min: 0,
+                            max: totalCount,
+                            now: Math.min(remainingCount, totalCount),
+                        }}
+                        className={
+                            isSegmentedBar
+                                ? cn("h-2.5 flex-row", segmentGapClassName)
+                                : cn(
+                                      "h-2.5 w-full overflow-hidden rounded-[3px]",
+                                      remainingRatio >= 1 ? fillClassName : "bg-border",
+                                  )
+                        }
+                    >
+                        {isSegmentedBar ? (
+                            Array.from({ length: totalCount }, (_, index) => (
+                                <View
+                                    key={index}
+                                    className={cn(
+                                        "flex-1",
+                                        segmentRadiusClassName,
+                                        index < remainingCount ? fillClassName : "bg-border",
+                                    )}
+                                />
+                            ))
+                        ) : remainingRatio > 0 && remainingRatio < 1 ? (
+                            <View
+                                className={cn("h-full", fillClassName)}
+                                style={{ width: `${remainingRatio * 100}%` }}
+                            />
                         ) : null}
                     </View>
-
-                    <AppText variant="h2" textStyle={{ fontWeight: "700" }}>
-                        {ticket.name}
+                ) : null}
+                <View className="flex-row items-start justify-between gap-4">
+                    <AppText variant="caption" color="mutedForeground">
+                        {t("tickets.usedCount", {
+                            count: ticket.usedCount ?? 0,
+                            value: numberFormatter.format(ticket.usedCount ?? 0),
+                        })}
                     </AppText>
-                    {showPauseStatus ? (
-                        <Badge
-                            label={t("tickets.pausedThrough", { date: formatDateForDisplay(activePauseEndDate) })}
-                            variant="warning"
-                            color="warningText"
-                            className="max-w-full"
-                            wrap
-                        />
-                    ) : null}
-                </View>
-
-                <View className="gap-3">
-                    <View className="flex-row gap-3">
-                        {stats.map((stat) => (
-                            <TicketStat
-                                key={stat.label}
-                                value={stat.value}
-                                label={stat.label}
-                                isText={stat.isText}
-                                tone={stat.tone}
-                            />
-                        ))}
-                    </View>
-
-                    {hasCountLimit ? (
-                        <View className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                            <Animated.View
-                                className={cn(
-                                    "h-full w-full rounded-full",
-                                    isActive ? ticketTone.dotClassName : "bg-muted-foreground",
-                                )}
-                                style={{
-                                    transformOrigin: "left",
-                                    transform: [
-                                        {
-                                            scaleX: Math.round(remainingRatio * 100) / 100,
-                                        },
-                                    ],
-                                    transitionProperty: "transform",
-                                    transitionDuration: reducedMotion ? 0 : motionDuration.slow,
-                                    transitionTimingFunction: PROGRESS_EASING,
-                                }}
-                            />
-                        </View>
+                    {daysLeftCount != null ? (
+                        <AppText
+                            variant="caption"
+                            color={daysLeftCount <= 7 ? "danger" : "mutedForeground"}
+                            align="right"
+                        >
+                            {t("tickets.daysLeft", { count: daysLeftCount })}
+                        </AppText>
                     ) : null}
                 </View>
             </View>
 
-            <View>
-                <Divider className="bg-border/70" />
-                {metadataRows.map((row) => (
-                    <View key={row.label}>
-                        <MetadataRow label={row.label} value={row.value} />
-                        <Divider className="bg-border/70" />
+            {showPauseStatus ? (
+                <View className="flex-row flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl bg-warning/10 px-3 py-3">
+                    <View className="flex-row items-center gap-2">
+                        <View className="h-1.5 w-1.5 rounded-full bg-warning" />
+                        <AppText variant="caption" color="warningText" textStyle={{ fontWeight: "600" }}>
+                            {t("tickets.pausedRange", {
+                                startDate: formatDateDotted(activePauseStartDate),
+                                endDate: formatDateDotted(activePauseEndDate),
+                            })}
+                        </AppText>
                     </View>
-                ))}
+                    {resumeDate ? (
+                        <AppText variant="caption" color="warningText">
+                            {t("tickets.resumesOn", { date: formatDateDotted(resumeDate) })}
+                        </AppText>
+                    ) : null}
+                </View>
+            ) : null}
+
+            <View className="gap-2">
+                <MetadataRow label={t("tickets.validityPeriod")} value={dateRange} />
+                {isLessonTicket && ticket.coachName ? (
+                    <MetadataRow label={t("reservations.coachLabel")} value={ticket.coachName} />
+                ) : null}
+                {!ticket.isUnlimited && ticket.onlyOnePerDay ? (
+                    <MetadataRow label={t("tickets.dailyLimitLabel")} value={t("tickets.useOncePerDay")} />
+                ) : null}
             </View>
 
-            {ticket.pauses && ticket.pauses.length > 0 ? (
+            {otherPauses.length > 0 ? (
                 <View className="gap-2">
-                    <AppText variant="label" textStyle={{ fontWeight: "700" }}>
+                    <AppText variant="caption" color="mutedForeground">
                         {t("tickets.pausesTitle")}
                     </AppText>
-                    <View>
-                        <Divider className="bg-border/70" />
-                        {ticket.pauses.map((pause) => (
-                            <View key={pause.id}>
-                                <PauseItem pause={pause} isActive={activePauses.some(({ id }) => id === pause.id)} />
-                                <Divider className="bg-border/70" />
-                            </View>
-                        ))}
-                    </View>
+                    <TicketPausePeriods periods={otherPauses} />
                 </View>
             ) : null}
 
@@ -504,111 +524,18 @@ function TicketDetailHeader({
                     </AppText>
                 </View>
             ) : null}
-
-            {reservationsCount !== null ? (
-                <TitleSectionWithBadge label={t("tickets.reservationsTitle")} length={reservationsCount} />
-            ) : null}
-        </View>
-    );
-}
-
-function TicketStat({
-    value,
-    label,
-    isText = false,
-    tone,
-}: {
-    value: string;
-    label: string;
-    isText?: boolean;
-    tone?: "danger" | "warning";
-}) {
-    return (
-        <View className="min-w-0 flex-1 gap-1 py-1">
-            <AppText
-                variant={isText ? "h3" : "h1"}
-                color={tone === "danger" ? "danger" : tone === "warning" ? "warning" : "foreground"}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                tabular
-                textStyle={{ fontWeight: "700" }}
-            >
-                {value}
-            </AppText>
-            <AppText variant="caption" color="mutedForeground" numberOfLines={2}>
-                {label}
-            </AppText>
         </View>
     );
 }
 
 function MetadataRow({ label, value }: { label: string; value: string }) {
     return (
-        <View className="flex-row items-center justify-between gap-4 py-3.5">
-            <AppText variant="subtext" color="mutedForeground" wrap={false} style={{ flexShrink: 0 }}>
+        <View className="flex-row items-start justify-between gap-4">
+            <AppText variant="caption" color="mutedForeground">
                 {label}
             </AppText>
-            <AppText
-                variant="subtext"
-                align="right"
-                numberOfLines={2}
-                tabular
-                style={{ flex: 1, minWidth: 0 }}
-                textStyle={{ fontWeight: "600" }}
-            >
+            <AppText variant="caption" align="right" style={{ flex: 1 }} textStyle={{ fontWeight: "600" }}>
                 {value}
-            </AppText>
-        </View>
-    );
-}
-
-function PauseItem({ pause, isActive }: { pause: MemberTicketPauseResponse; isActive: boolean }) {
-    const range = `${formatDateForDisplay(pause.pausedStartDate) || "-"} ~ ${formatDateForDisplay(pause.pausedEndDate) || "-"}`;
-
-    return (
-        <View className="gap-1 py-3">
-            <AppText
-                variant="subtext"
-                color={isActive ? "warningText" : "foreground"}
-                tabular
-                textStyle={{ fontWeight: "600" }}
-                style={{ flex: 1, minWidth: 0 }}
-            >
-                {range}
-            </AppText>
-        </View>
-    );
-}
-
-function ReservationDateHeader({
-    startTime,
-    count,
-    isFirst = false,
-}: {
-    startTime: string;
-    count: number;
-    isFirst?: boolean;
-}) {
-    const { t } = useTranslation();
-
-    return (
-        <View
-            className={
-                isFirst
-                    ? "flex-row items-baseline justify-between gap-2 px-0.5 pt-1"
-                    : "flex-row items-baseline justify-between gap-2 px-0.5 pt-3.5"
-            }
-        >
-            <AppText
-                variant="label"
-                numberOfLines={1}
-                style={{ flex: 1, minWidth: 0 }}
-                textStyle={{ fontWeight: "700" }}
-            >
-                {formatDateWeekdayYear(startTime)}
-            </AppText>
-            <AppText variant="caption" color="mutedForeground" wrap={false} numberOfLines={1}>
-                {t("reservations.count", { count })}
             </AppText>
         </View>
     );

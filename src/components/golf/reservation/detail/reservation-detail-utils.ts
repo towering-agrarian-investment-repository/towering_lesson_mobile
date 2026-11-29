@@ -25,6 +25,20 @@ export function getReservationTitle(reservation: MemberReservationDetailResponse
     return name?.trim() || t("common.notAvailable");
 }
 
+/** Human-readable length of a reservation, or null when the server did not provide one. */
+export function formatReservationDuration(
+    durationMinutes: number | null | undefined,
+    t: (key: string, options: { value: number }) => string,
+) {
+    if (!durationMinutes || durationMinutes <= 0) return null;
+
+    const isWholeHour = durationMinutes % 60 === 0;
+
+    return t(isWholeHour ? "reservations.durationHour" : "reservations.durationMinute", {
+        value: isWholeHour ? durationMinutes / 60 : durationMinutes,
+    });
+}
+
 export function getReservationPolicies(t: (key: string) => string) {
     return {
         lesson: [
