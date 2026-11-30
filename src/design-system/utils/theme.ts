@@ -309,22 +309,3 @@ export function getStackHeaderOptions(colors: ThemeColors) {
         contentStyle: { backgroundColor: colors.background },
     } as const;
 }
-
-export function getTabStackHeaderOptions(colors: ThemeColors, resolvedScheme: "light" | "dark") {
-    const base = getStackHeaderOptions(colors);
-
-    if (process.env.EXPO_OS !== "ios") {
-        return base;
-    }
-
-    return {
-        ...base,
-        headerLargeTitle: true,
-        headerLargeTitleShadowVisible: false,
-        headerTransparent: true,
-        headerBlurEffect:
-            resolvedScheme === "dark" ? ("systemChromeMaterialDark" as const) : ("systemChromeMaterialLight" as const),
-        headerStyle: { backgroundColor: "transparent" },
-        headerLargeStyle: { backgroundColor: colors.background },
-    } as const;
-}

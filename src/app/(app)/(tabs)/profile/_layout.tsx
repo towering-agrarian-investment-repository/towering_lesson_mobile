@@ -10,7 +10,7 @@ export default function TabStackLayout() {
         <Stack
             screenOptions={{
                 headerShadowVisible: false,
-                ...getTabStackHeaderOptions(colors, resolvedScheme),
+                ...getTabStackHeaderOptions(colors, resolvedScheme, t("navigation.tabs.profile")),
             }}
         >
             <Stack.Screen

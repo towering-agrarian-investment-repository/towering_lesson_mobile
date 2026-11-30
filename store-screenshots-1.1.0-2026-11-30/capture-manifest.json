@@ -1,0 +1,95 @@
+{
+    "app": "HappyGolf GO",
+    "version": "1.1.0",
+    "platform": "Android",
+    "device": "Pixel 10 Pro XL emulator",
+    "language": "English",
+    "appearance": "Light",
+    "capturedOn": "2026-11-30",
+    "images": [
+        {
+            "file": "01-home.png",
+            "width": 1344,
+            "height": 2992,
+            "bytes": 175662,
+            "sha256": "e66c50cc11e8d0203d59f7c4de90f36282b04615b18ad2abc625b79207cdeaa3"
+        },
+        {
+            "file": "02-my-tickets.png",
+            "width": 1344,
+            "height": 2992,
+            "bytes": 125756,
+            "sha256": "c82bb70838cefb45e9a990614d7ce8c3d859bb0eecad02cb34c4d58616632b79"
+        },
+        {
+            "file": "03-ticket-details.png",
+            "width": 1344,
+            "height": 2992,
+            "bytes": 131981,
+            "sha256": "874d56ddf2abbf04511ed6b1fd021b3b5d894585cac3ec31e9063658749e50db"
+        },
+        {
+            "file": "04-booking-calendar.png",
+            "width": 1344,
+            "height": 2992,
+            "bytes": 121917,
+            "sha256": "c61516c5f687866a28037929e28c51976d65aff189dc2662448a7378ca6f8662"
+        },
+        {
+            "file": "05-booking-slots.png",
+            "width": 1344,
+            "height": 2992,
+            "bytes": 260217,
+            "sha256": "ccd601eec31d46e9187fb44b7bb4ccca576ca802a4d9dbc76de21d3f9f932a3e"
+        },
+        {
+            "file": "06-booking-review.png",
+            "width": 1344,
+            "height": 2992,
+            "bytes": 177755,
+            "sha256": "70842f46da8d3b4058ccae7cf8571751ae1af83e06b8a6b690e6a0cf4476bc84"
+        },
+        {
+            "file": "07-reservations.png",
+            "width": 1344,
+            "height": 2992,
+            "bytes": 215887,
+            "sha256": "5bf5eacd577a0982517fbe8680162227b5965b9081faa170e8c9c99fcbf8bf20"
+        },
+        {
+            "file": "08-reservation-details.png",
+            "width": 1344,
+            "height": 2992,
+            "bytes": 181722,
+            "sha256": "915d4b167568a96f1f7e5c0c514100823bcf5211aee55c8de74cbb45b99751c1"
+        },
+        {
+            "file": "09-notifications.png",
+            "width": 1344,
+            "height": 2992,
+            "bytes": 382832,
+            "sha256": "85552dc68fc52a0fac1d602625f30985cb98e6ad6a34b27aa1c3147c3b1f2a0d"
+        },
+        {
+            "file": "10-activity.png",
+            "width": 1344,
+            "height": 2992,
+            "bytes": 244830,
+            "sha256": "a231045ab7cc0627646595b6c47fc0d3c35a41ce872a90c8f31ad09613c02c23"
+        },
+        {
+            "file": "11-profile.png",
+            "width": 1344,
+            "height": 2992,
+            "bytes": 196317,
+            "sha256": "50944e62329ec6df704f2e73ab7cef0c0a7b2bfe99264756845f33ebd2792c2c"
+        },
+        {
+            "file": "12-lesson-log.png",
+            "width": 1344,
+            "height": 2992,
+            "bytes": 72356,
+            "sha256": "a6e95327abb30b728612a97930f10c8d201fbdf20b0186355c5de8b526a84308"
+        }
+    ]
+}

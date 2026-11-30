@@ -9,7 +9,7 @@ export default function TabStackLayout() {
         <Stack
             screenOptions={{
                 headerShadowVisible: false,
-                ...getTabStackHeaderOptions(colors, resolvedScheme),
+                ...getTabStackHeaderOptions(colors, resolvedScheme, t("activity.title")),
             }}
         >
             <Stack.Screen name="index" options={{ title: t("activity.title") }} />
