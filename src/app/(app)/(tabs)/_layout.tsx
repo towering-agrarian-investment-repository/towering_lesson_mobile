@@ -22,6 +22,10 @@ const ANDROID_TAB_ICONS =
                   default: require("@/assets/images/tabs/chart-box-outline.png"),
                   selected: require("@/assets/images/tabs/chart-box.png"),
               },
+              practice: {
+                  default: require("@/assets/images/tabs/golf-club-outline.png"),
+                  selected: require("@/assets/images/tabs/golf-club.png"),
+              },
               profile: {
                   default: require("@/assets/images/tabs/account-outline.png"),
                   selected: require("@/assets/images/tabs/account.png"),
@@ -91,6 +95,13 @@ export default function TabLayout() {
                     src={ANDROID_TAB_ICONS?.activity}
                 />
                 <NativeTabs.Trigger.Label>{t("activity.title")}</NativeTabs.Trigger.Label>
+            </NativeTabs.Trigger>
+            <NativeTabs.Trigger name="practice">
+                <NativeTabs.Trigger.Icon
+                    sf={{ default: "chart.bar", selected: "chart.bar.fill" }}
+                    src={ANDROID_TAB_ICONS?.practice}
+                />
+                <NativeTabs.Trigger.Label>Practice</NativeTabs.Trigger.Label>
             </NativeTabs.Trigger>
             <NativeTabs.Trigger name="profile">
                 <NativeTabs.Trigger.Icon
