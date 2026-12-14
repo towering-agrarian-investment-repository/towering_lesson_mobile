@@ -21,6 +21,7 @@ export const SCREEN_HORIZONTAL_PADDING = 16;
 
 type ScreenProps = {
     children?: ReactNode;
+    background?: ReactNode;
     className?: string;
     contentClassName?: string;
     footer?: ReactNode;
@@ -45,6 +46,7 @@ type ScreenProps = {
 
 export function Screen({
     children,
+    background,
     className,
     contentClassName,
     footer,
@@ -83,7 +85,7 @@ export function Screen({
         </View>
     );
     const scrollProps = {
-        className: "flex-1 bg-background",
+        className: cn("flex-1", background ? "bg-transparent" : "bg-background"),
         style: { flex: 1 },
         contentContainerStyle: { flexGrow: 1 },
         keyboardShouldPersistTaps,
@@ -143,6 +145,7 @@ export function Screen({
             className={cn("flex-1 bg-background", className)}
             {...(needsKeyboardAvoidance ? { automaticOffset: true, behavior: "padding" as const } : {})}
         >
+            {background}
             {screenContent}
             {footerNode}
         </RootContainer>
